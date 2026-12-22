@@ -1,0 +1,13 @@
+import {useEffect,useState} from 'react'
+import {api} from '@/lib/api'
+import {useVibexSession} from '@/apps/vibex/vibex-session'
+export const initials=(s='')=>s.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()
+export const VibexGlyph=({className}:any)=><img src="/mark.png" className={className} style={{objectFit:'contain',transform:'scale(1.4)'}} alt="Match"/>
+export const VibexMark=VibexGlyph
+export function VibexAvatar({name,userId,size=40,version,className=''}:any){
+ const [src,set]=useState(''),sid=useVibexSession(s=>s.active)
+ useEffect(()=>{let gone=false,url='';set('')
+ if(version&&userId)api.get<Blob>('/api/vibex/people/'+userId+'/avatar?v='+version).then(b=>{if(!gone)set(url=URL.createObjectURL(b))}).catch(()=>{})
+ return ()=>{gone=true;if(url)URL.revokeObjectURL(url)}},[version,userId,sid])
+ return <span className={'inline-flex shrink-0 items-center justify-center rounded-full overflow-hidden bg-primary-soft text-primary font-semibold '+className} style={{width:size,height:size,fontSize:size*.36}}>{src?<img src={src} className="size-full object-cover"/>:initials(name)}</span>
+}

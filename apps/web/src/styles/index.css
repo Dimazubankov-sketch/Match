@@ -1,0 +1,1054 @@
+@import "tailwindcss";
+/* Step 2.5: the Voidex Notes package uses Tailwind utilities in its UI kit. */
+
+/* ===========================================================================
+   VOIDEX design tokens
+   Grey = free / inactive space. White = working surface. Violet = accent only.
+   =========================================================================== */
+:root {
+  --background: #ececed;         /* the "desk": free, inactive space */
+  --background-deep: #e3e3e6;    /* recessed areas (window gutters, rails) */
+  --surface: #ffffff;            /* interactive working surfaces */
+  --surface-secondary: #f5f5f7;  /* inputs, insets, grouped rows */
+  --surface-hover: #efeff2;
+  --primary: #7524f5;            /* VOIDEX violet (owner's accent #7524F5) */
+  --primary-hover: #6516e6;
+  --primary-soft: #f3ecff;
+  --primary-strong: #5a14c8;
+  --brand-from: #9a7cff;         /* brand gradient (logo) */
+  --brand-to: #3f55f0;
+  --text: #17171b;
+  --text-secondary: #6a6a73;
+  --text-tertiary: #9a9aa3;
+  --border: #e4e4e8;
+  --border-strong: #d4d4da;
+  --danger: #e5484d;
+  --danger-soft: #fdecec;
+  --success: #1fa971;
+  --success-soft: #e6f6ef;
+  --warning: #d98a00;
+  --warning-soft: #fff4e0;
+
+  --shadow-tile: 0 1px 1px rgba(20, 20, 40, 0.03), 0 6px 16px rgba(20, 20, 40, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-surface: 0 1px 2px rgba(16, 16, 22, 0.04), 0 10px 30px rgba(16, 16, 22, 0.06);
+  --shadow-window: 0 2px 6px rgba(16, 16, 22, 0.06), 0 24px 64px rgba(16, 16, 22, 0.16);
+  --shadow-float: 0 12px 40px rgba(16, 16, 22, 0.18);
+  --glow-primary: 0 8px 24px rgba(108, 92, 255, 0.35);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Glass: ONE material for the system's floating UI (system bar, dock,
+     Notification Center, menus, widgets, the Vibex and Clock tab bars).
+     Step 2.15: the material of the Vibex tab bar for everything: a mostly
+     white surface through which the app or the wallpaper below is only just
+     visible (blur + saturation), a hairline edge and a soft violet shadow.
+     Three levels from Settings → Personalization → Glass effect, on <html data-glass>. */
+  --glass-bg: rgba(255, 255, 255, 0.74);
+  --glass-bg-strong: rgba(255, 255, 255, 0.84);
+  --glass-blur: 18px;
+  --glass-sat: 1.4;
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-edge: rgba(24, 18, 60, 0.06);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 10px 30px -14px rgba(40, 28, 110, 0.32), 0 2px 8px -4px rgba(40, 28, 110, 0.12);
+  --glass-tile: linear-gradient(145deg, rgba(240, 238, 255, 0.74) 0%, rgba(226, 229, 250, 0.52) 100%);
+  --glass-scrim: rgba(30, 30, 40, 0.12);
+  --glass-scrim-blur: 12px;
+
+  color-scheme: light;
+}
+
+:root[data-glass="medium"] {
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-bg-strong: rgba(255, 255, 255, 0.92);
+  --glass-blur: 14px;
+  --glass-sat: 1.4;
+  --glass-tile: linear-gradient(145deg, rgba(242, 240, 255, 0.92) 0%, rgba(232, 234, 251, 0.86) 100%);
+  --glass-scrim-blur: 6px;
+}
+
+:root[data-glass="off"] {
+  --glass-bg: var(--surface);
+  --glass-bg-strong: var(--surface);
+  --glass-blur: 0px;
+  --glass-sat: 1;
+  --glass-border: var(--border);
+  --glass-edge: rgba(20, 20, 40, 0.04);
+  --glass-highlight: inset 0 0 0 0 transparent;
+  --glass-shadow: 0 8px 24px rgba(20, 20, 40, 0.1);
+  --glass-tile: #ecebf7;
+  --glass-scrim: rgba(30, 30, 40, 0.22);
+  --glass-scrim-blur: 0px;
+}
+
+/* Step 2.5 — dark theme: the same tokens, night values. Set on <html data-theme="dark">
+   (Settings → Personalization: light / dark / system). The wallpaper keeps its own
+   colours; only the material on top of it darkens. */
+:root[data-theme="dark"] {
+  --background: #121218;
+  --background-deep: #0c0c11;
+  --surface: #1c1c25;
+  --surface-secondary: #252530;
+  --surface-hover: #2d2d3a;
+  --primary: #904ff7;
+  --primary-hover: #a068f8;
+  --primary-soft: rgba(144, 79, 247, 0.2);
+  --primary-strong: #b58bfa;
+  --text: #ededf3;
+  --text-secondary: #a9a9b8;
+  --text-tertiary: #7c7c8f;
+  --border: #2f2f3c;
+  --border-strong: #41414f;
+  --danger: #ff6b70;
+  --danger-soft: rgba(255, 107, 112, 0.16);
+  --success: #3fd093;
+  --success-soft: rgba(63, 208, 147, 0.15);
+  --warning: #f2ad3a;
+  --warning-soft: rgba(242, 173, 58, 0.15);
+
+  --shadow-tile: 0 1px 1px rgba(0, 0, 0, 0.25), 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow-window: 0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.5);
+
+  /* Dark glass: the dark Vibex tab bar: smoky, the wallpaper only just shows through. */
+  --glass-bg: rgba(30, 30, 40, 0.72);
+  --glass-bg-strong: rgba(30, 30, 40, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.07);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.7);
+  --glass-tile: linear-gradient(145deg, rgba(64, 60, 96, 0.62) 0%, rgba(44, 44, 64, 0.5) 100%);
+  --glass-scrim: rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+:root[data-theme="dark"][data-glass="medium"] {
+  --glass-bg: rgba(30, 30, 40, 0.86);
+  --glass-bg-strong: rgba(30, 30, 40, 0.92);
+  --glass-tile: linear-gradient(145deg, rgba(54, 52, 80, 0.9) 0%, rgba(40, 40, 58, 0.86) 100%);
+}
+:root[data-theme="dark"][data-glass="off"] {
+  --glass-bg: var(--surface);
+  --glass-bg-strong: var(--surface);
+  --glass-border: var(--border);
+  --glass-tile: #2a2a3a;
+  --glass-scrim: rgba(0, 0, 0, 0.45);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-background-deep: var(--background-deep);
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-hover: var(--surface-hover);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-strong: var(--primary-strong);
+  --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  /* Voidex Notes UI kit (packages/notes, shadcn-style names) on VOIDEX tokens. */
+  --color-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--surface-secondary);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-secondary);
+  --color-muted-foreground: var(--text-secondary);
+  --color-accent: var(--primary-soft);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-input: var(--border);
+  --color-ring: var(--primary);
+  --color-sidebar: var(--surface-secondary);
+  --color-sidebar-foreground: var(--text);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-accent: var(--primary-soft);
+  --color-sidebar-accent-foreground: var(--text);
+  --color-sidebar-ring: var(--primary);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: #ffffff;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --shadow-tile: var(--shadow-tile);
+  --shadow-surface: var(--shadow-surface);
+  --shadow-window: var(--shadow-window);
+  --shadow-float: var(--shadow-float);
+  --shadow-glow: var(--glow-primary);
+
+  --ease-out-soft: var(--ease-out);
+}
+
+@layer base {
+* {
+  border-color: var(--border);
+  -webkit-tap-highlight-color: transparent;
+  /* A4: no double-tap zoom of the shell anywhere (touch-action is not inherited, scroll areas reset it).
+     Utilities (touch-none, touch-pan-y, …) still win: they are in a later layer. */
+  touch-action: manipulation;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  /* The OS owns scrolling; pages never scroll as a whole. */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* Content people read or copy stays selectable. */
+input,
+textarea,
+[data-selectable] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+}
+
+.scroll-area {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-area::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.scroll-area::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.vx-glass,
+.vx-glass-strong,
+.vx-glass-tile {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 0 0 0.5px var(--glass-edge), var(--glass-shadow);
+}
+.vx-glass { background: var(--glass-bg); }
+/* Browsers without backdrop-filter: a solid enough surface so text stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vx-glass { background: rgba(255, 255, 255, 0.86); }
+  .vx-glass-strong { background: rgba(255, 255, 255, 0.92); }
+}
+/* The search field inside the dock's glass: a quiet inset, not a second panel. */
+/*
+ * Step 2.5.1: the dock search is a plain input field — opaque, never glass,
+ * whatever the dock / glass settings: white with a hairline border and a
+ * soft shadow; in the dark theme the semantic dark field colour.
+ */
+.vx-dock-field {
+  --field-bg: #ffffff;
+  --field-border: rgba(20, 20, 40, 0.1);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  box-shadow: 0 1px 2px rgba(20, 20, 40, 0.06), 0 2px 8px -4px rgba(20, 20, 40, 0.08);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vx-dock-field:focus-within { border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+
+/*
+ * System UI graphics (app icons, the dock, widgets, logos, decorative art) are
+ * not content: no "Save image" / drag-out / callout on long press. User content
+ * (Vibex pictures, mail images, attachments) is not marked and keeps working.
+ */
+[data-system-ui],
+[data-system-ui] img,
+[data-system-ui] svg,
+img[data-system-asset] {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+img[data-system-asset] { pointer-events: none; }
+.vx-glass-strong { background: var(--glass-bg-strong); }
+.vx-glass-tile { background: var(--glass-tile); box-shadow: 0 0 0 0.5px var(--glass-edge), var(--shadow-tile); }
+/*
+ * Update 6 · A4: the dock's glass capsule — a clear tint (strength from Settings → Desktop → Dock,
+ * --dock-tint 0–1), a fine light rim and the system blur. The icons on it get nothing extra.
+ */
+.vx-dock-glass {
+  --dock-tint: 0.45;
+  background: rgb(255 255 255 / var(--dock-tint));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: 1px solid rgb(255 255 255 / 0.62);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 0 0 0.5px rgb(24 18 60 / 0.1), 0 10px 28px -14px rgb(40 28 110 / 0.3);
+}
+:root[data-theme="dark"] .vx-dock-glass {
+  background: rgb(30 30 40 / var(--dock-tint));
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.4), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+}
+:root[data-glass="off"] .vx-dock-glass { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vx-dock-glass { background: rgb(255 255 255 / 0.9); }
+  :root[data-theme="dark"] .vx-dock-glass { background: rgb(30 30 40 / 0.94); }
+}
+/* Update 6 · A4: the name over a dock icon (and every other system hint): small, rounded, quiet. */
+.vx-hint {
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 0 0 0.5px var(--glass-edge), 0 6px 16px -8px rgb(20 20 40 / 0.35);
+  color: var(--text);
+}
+.vx-glass-scrim {
+  background: var(--glass-scrim);
+  -webkit-backdrop-filter: blur(var(--glass-scrim-blur));
+  backdrop-filter: blur(var(--glass-scrim-blur));
+}
+
+.brand-gradient {
+  background: linear-gradient(135deg, var(--brand-from), var(--primary) 45%, var(--brand-to));
+}
+
+/* ---------------------------------------------------------------------------
+   Motion primitives (CSS for micro-interactions; motion/react for layout)
+--------------------------------------------------------------------------- */
+.pressable {
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 200ms var(--ease-out),
+    color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@keyframes vx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes vx-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+@keyframes vx-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes vx-glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes vx-check {
+  from { stroke-dashoffset: 30; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes vx-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes vx-shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+
+/* Home screen edit mode: icons wiggle gently (like iOS). */
+@keyframes vx-wiggle {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+.vx-wiggle { animation: vx-wiggle 300ms ease-in-out infinite; transform-origin: 50% 55%; }
+
+.animate-shake { animation: vx-shake 380ms var(--ease-out); }
+.animate-fade-up { animation: vx-fade-up 260ms var(--ease-out) both; }
+.animate-pop { animation: vx-pop 420ms var(--ease-spring) both; }
+.animate-glow { animation: vx-glow 3.2s ease-in-out infinite; }
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-secondary) 25%, var(--surface-hover) 37%, var(--surface-secondary) 63%);
+  background-size: 400% 100%;
+  animation: vx-shimmer 1.4s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Step 2.4 — lock screen, Face ID setup, confirmation: milky violet glass. */
+.vx-lock-card {
+  background: rgba(255, 255, 255, 0.58);
+  -webkit-backdrop-filter: blur(26px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 60px -24px rgba(86, 64, 196, 0.38);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vx-lock-card { background: rgba(255, 255, 255, 0.92); }
+}
+
+/* Step 2.5 — "Удалить выбранные приложения?": milky violet glass card. */
+.vx-remove-card {
+  background:
+    radial-gradient(120% 70% at 85% 0%, rgba(176, 160, 255, 0.45), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(246, 244, 255, 0.92) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  backdrop-filter: blur(28px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 30px 70px -28px rgba(76, 58, 190, 0.45);
+}
+.vx-remove-icon {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(236, 232, 255, 0.75));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 0 #fff inset, 0 14px 30px -12px rgba(90, 70, 200, 0.45);
+}
+.vx-remove-apps {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 8px 24px -16px rgba(60, 50, 140, 0.25);
+}
+
+/* Dark theme: the few light surfaces written as white keep reading as surfaces. */
+:root[data-theme="dark"] .bg-white { background-color: var(--surface); }
+:root[data-theme="dark"] .bg-white\/90,
+:root[data-theme="dark"] .bg-white\/85,
+:root[data-theme="dark"] .bg-white\/80,
+:root[data-theme="dark"] .bg-white\/75 { background-color: rgb(28 28 37 / 0.85); }
+:root[data-theme="dark"] .bg-white\/70,
+:root[data-theme="dark"] .bg-white\/60,
+:root[data-theme="dark"] .bg-white\/55,
+:root[data-theme="dark"] .bg-white\/50 { background-color: rgb(40 40 52 / 0.6); }
+:root[data-theme="dark"] .border-white,
+:root[data-theme="dark"] .border-white\/80,
+:root[data-theme="dark"] .border-white\/70,
+:root[data-theme="dark"] .border-white\/60,
+:root[data-theme="dark"] .border-white\/50 { border-color: rgb(255 255 255 / 0.1); }
+:root[data-theme="dark"] .vx-dock-field { --field-bg: var(--surface-secondary); --field-border: var(--border-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="dark"] .vx-glass { background: rgba(28, 28, 37, 0.9); }
+  :root[data-theme="dark"] .vx-glass-strong { background: rgba(28, 28, 37, 0.95); }
+}
+:root[data-theme="dark"] .vx-lock-card {
+  background: rgba(28, 26, 40, 0.62);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 60px -24px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme="dark"] .vx-remove-card {
+  background:
+    radial-gradient(120% 70% at 85% 0%, rgba(127, 114, 255, 0.3), transparent 60%),
+    linear-gradient(180deg, rgba(32, 30, 44, 0.92) 0%, rgba(24, 24, 34, 0.95) 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+:root[data-theme="dark"] .vx-remove-icon { background: linear-gradient(145deg, rgba(60, 56, 90, 0.9), rgba(40, 38, 60, 0.8)); border-color: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .vx-remove-apps { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); }
+
+/*
+ * Step 2.5 — no zoom on focus on phones and tablets. iOS zooms into a field
+ * whose text is under 16px; every field is at least 16px on touch screens.
+ * (No user-scalable=no / maximum-scale: pinch zoom stays available.)
+ */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* Settings backgrounds (Step 2.5: light and dark). */
+.vx-settings-bg { background: linear-gradient(180deg, #f6f4fd 0%, #f9f9fb 220px); }
+.vx-settings-nav { background: linear-gradient(180deg, #f7f5fe 0%, #fbfbfd 40%); }
+:root[data-theme="dark"] .vx-settings-bg { background: linear-gradient(180deg, #1d1b2a 0%, var(--background) 220px); }
+:root[data-theme="dark"] .vx-settings-nav { background: linear-gradient(180deg, #1d1b2a 0%, var(--background) 40%); }
+.vx-profile-card { background: radial-gradient(80% 120% at 100% 0%, rgba(150, 128, 255, 0.2), rgba(150, 128, 255, 0) 60%), var(--surface); }
+
+/*
+ * Step 2.7 — one search field for the whole system (VoidexSearchField):
+ * a rounded pill, a soft solid background and a clean 1px border. Not
+ * glass. "Фон поиска" (Settings → Personalization) picks the system
+ * background (follows the theme) or white.
+ */
+:root {
+  --search-bg: #f3f2f8;
+  --search-bg-focus: #ffffff;
+  --search-border: rgba(98, 84, 170, 0.14);
+  --search-border-focus: color-mix(in srgb, var(--primary) 46%, transparent);
+  --search-text: var(--text);
+  --search-placeholder: #8f8aa6;
+  --search-icon: #8a82aa;
+  --search-shadow: 0 1px 2px rgba(40, 30, 110, 0.05);
+}
+:root[data-theme="dark"] {
+  --search-bg: #23222e;
+  --search-bg-focus: #282734;
+  --search-border: rgba(190, 182, 255, 0.14);
+  --search-placeholder: #8d8aa3;
+  --search-icon: #a39fc0;
+  --search-shadow: none;
+}
+/* White: white in both themes, with dark text so it always reads. */
+:root[data-search="white"] {
+  --search-bg: #ffffff;
+  --search-bg-focus: #ffffff;
+  --search-border: rgba(80, 70, 140, 0.16);
+  --search-text: #17171b;
+  --search-placeholder: #8a879b;
+  --search-icon: #7c7699;
+  --search-shadow: 0 1px 2px rgba(40, 30, 110, 0.06);
+}
+:root[data-theme="dark"][data-search="white"] {
+  --search-border: rgba(255, 255, 255, 0.4);
+  --search-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.vx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 999px;
+  background: var(--search-bg);
+  border: 1px solid var(--search-border);
+  box-shadow: var(--search-shadow);
+  color: var(--search-text);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+/* Update 6 · D4: the quiet grey field of the chat list (neutral, no border or shadow, softly rounded). */
+.vx-search[data-appearance="soft"] {
+  --search-bg: #efeff2;
+  --search-bg-focus: #efeff2;
+  --search-placeholder: #8a8a93;
+  --search-icon: #8a8a93;
+  --search-text: var(--text);
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 14px;
+}
+:root[data-theme="dark"] .vx-search[data-appearance="soft"] {
+  --search-bg: rgb(255 255 255 / 0.08);
+  --search-bg-focus: rgb(255 255 255 / 0.1);
+  --search-placeholder: #8e8e99;
+  --search-icon: #8e8e99;
+}
+.vx-search:focus-within {
+  background: var(--search-bg-focus);
+  border-color: var(--search-border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.vx-search > svg {
+  flex: none;
+  color: var(--search-icon);
+}
+.vx-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--search-text);
+  caret-color: var(--primary);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.vx-search input::placeholder {
+  color: var(--search-placeholder);
+}
+.vx-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.vx-search-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 999px;
+  color: var(--search-icon);
+}
+.vx-search-clear:hover {
+  background: color-mix(in srgb, var(--search-icon) 14%, transparent);
+}
+.vx-search-sm { height: 36px; padding: 0 6px 0 12px; font-size: 14px; }
+.vx-search-md { height: 42px; padding: 0 7px 0 14px; font-size: 15px; }
+.vx-search-lg { height: 48px; padding: 0 8px 0 16px; font-size: 16px; }
+.vx-search-sm > svg { width: 16px; height: 16px; }
+.vx-search-md > svg, .vx-search-lg > svg { width: 18px; height: 18px; }
+.vx-search-sm .vx-search-clear { width: 26px; height: 26px; }
+.vx-search-md .vx-search-clear, .vx-search-lg .vx-search-clear { width: 30px; height: 30px; }
+.vx-search[data-appearance="white"] {
+  --search-bg: #ffffff;
+  --search-bg-focus: #ffffff;
+  --search-border: rgba(80, 70, 140, 0.16);
+  --search-text: #17171b;
+  --search-placeholder: #8a879b;
+  --search-icon: #7c7699;
+}
+
+/* Step 2.7: "not saved to VOIDEX Cloud" line in Files and Media. */
+.vx-cloud-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: #5b5670;
+  background: #f4f2fb;
+  border: 1px solid rgba(98, 84, 170, 0.12);
+}
+
+/* Files and Media: their bottom pill becomes the system search field while searching. */
+.vf-bottom.searching,
+.vm-bottom.searching {
+  --vm-glass: var(--search-bg-focus);
+  background: var(--search-bg-focus);
+  border: 1px solid var(--search-border-focus);
+}
+.vf-bottom-search,
+.vm-bottom-search,
+.vm-search-bar {
+  color: var(--search-icon);
+}
+.vf-bottom-search input,
+.vm-bottom-search input,
+.vm-search-bar input {
+  color: var(--search-text) !important;
+}
+.vf-bottom-search input::placeholder,
+.vm-bottom-search input::placeholder,
+.vm-search-bar input::placeholder {
+  color: var(--search-placeholder);
+}
+
+/*
+ * Step 2.8: while the phone keyboard is open (lib/keyboard.ts sets
+ * data-keyboard and --kb on <html>), bottom bars sit just above it: no
+ * safe-area gap and no home indicator under them (the keyboard covers both).
+ */
+.vx-kb-bottom { padding-bottom: max(env(safe-area-inset-bottom), 12px); }
+:root[data-keyboard] .vx-kb-bottom { padding-bottom: calc(var(--kb, 0px) + 8px); }
+:root[data-keyboard] .vx-kb-footer { margin-bottom: var(--kb, 0px); }
+:root[data-keyboard] .vx-home-indicator { height: 0; overflow: hidden; }
+:root[data-keyboard] .vf-bottom.searching { bottom: calc(8px + var(--vf-keyboard-inset, 0px)); }
+:root[data-keyboard] .vm-bottom.searching { bottom: calc(8px + var(--vm-keyboard-inset, 0px)); }
+
+/*
+ * One look for every app window. `.vx-app` is the window (window-frame.tsx).
+ * Apps draw with the same tokens (surface, text, border), so redefining them
+ * here changes the background, the texts, the cards, the fields and the inner
+ * sections of every app at once. Step 2.15: «Вид приложений» is gone; the
+ * theme alone decides (light: white apps; dark: dark apps).
+ */
+.vx-app { --app-bg: var(--surface); background: var(--app-bg); }
+/* Step 2.10: chat cards in «Чаты» stand out from the app background without a border. */
+/* Step 2.11: semantic tokens of the card: its tone, a soft lift, the selected (open) chat, the muted badge. */
+/* Step 2.12: like the profile's «Публикации / Посты / Репосты» buttons: the card has (almost) the colour
+   of the background and stands out by a soft shadow and a barely visible edge, not by a grey fill. */
+.vx-app {
+  --chat-card: var(--surface);
+  /* Step 2.15: what the cards lie on is the app's own background (as on Главная and Профиль). */
+  --chat-list-bg: var(--app-bg);
+  --chat-card-shadow: 0 0 0 1px rgba(24, 18, 60, 0.045), 0 1px 2px rgba(24, 18, 60, 0.04), 0 8px 20px -14px rgba(40, 28, 110, 0.26);
+  --chat-card-active: color-mix(in srgb, var(--primary) 9%, var(--chat-card));
+  --chat-card-active-edge: color-mix(in srgb, var(--primary) 26%, transparent);
+  --chat-badge-muted: #a9a8b8;
+  /* Step 2.12: the Store's search pill (soft grey, no frame). */
+  --store-search: #f1f1f5;
+  /* Step 2.12: the ring of a story already seen. */
+  --story-seen: #c9c7d6;
+}
+.vx-chat-card { background: var(--chat-card); box-shadow: var(--chat-card-shadow); }
+.vx-chat-list { background: var(--chat-list-bg); }
+.vx-chat-card-active { background: var(--chat-card-active) !important; box-shadow: inset 0 0 0 1px var(--chat-card-active-edge), 0 8px 20px -14px rgba(40, 28, 110, 0.26); }
+:root[data-theme="dark"] .vx-app {
+  --chat-card: #22222c;
+  --chat-list-bg: var(--app-bg);
+  --chat-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.045), 0 10px 22px -16px rgba(0, 0, 0, 0.7);
+  --chat-card-active: #2a2546;
+  --chat-card-active-edge: rgba(150, 132, 255, 0.35);
+  --chat-badge-muted: #5d5c6e;
+  --store-search: rgba(255, 255, 255, 0.07);
+  --story-seen: #4a4958;
+}
+.vx-app-bg { background: var(--app-bg); }
+.vx-app .vx-settings-bg,
+.vx-app .vx-settings-nav { background: var(--app-bg); }
+
+/* Step 2.15: light apps are white (the former «как в Почте»); the dark theme makes them dark. */
+:root:not([data-theme="dark"]) .vx-app {
+  --app-bg: #ffffff;
+  --app-flat: #ffffff;
+  --surface: #ffffff;
+  --surface-secondary: #f5f5f7;
+  --surface-hover: #efeff2;
+  --border: #e4e4e8;
+  --border-strong: #d4d4da;
+  --text: #17171b;
+  --text-secondary: #6a6a73;
+  --text-tertiary: #9a9aa3;
+}
+/* Dark: the apps with the dark theme. */
+:root[data-theme="dark"] .vx-app {
+  --app-bg: #121218;
+  --app-flat: #121218;
+  --background: #121218;
+  --background-deep: #0c0c11;
+  --surface: #1c1c25;
+  --surface-secondary: #252530;
+  --surface-hover: #2d2d3a;
+  --primary: #904ff7;
+  --primary-hover: #a068f8;
+  --primary-soft: rgba(144, 79, 247, 0.2);
+  --primary-strong: #b58bfa;
+  --text: #ededf3;
+  --text-secondary: #a9a9b8;
+  --text-tertiary: #7c7c8f;
+  --border: #2f2f3c;
+  --border-strong: #41414f;
+  --danger: #ff6b70;
+  --danger-soft: rgba(255, 107, 112, 0.16);
+  --success: #3fd093;
+  --success-soft: rgba(63, 208, 147, 0.15);
+  --warning: #f2ad3a;
+  --warning-soft: rgba(242, 173, 58, 0.15);
+  --shadow-tile: 0 1px 1px rgba(0, 0, 0, 0.25), 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --search-bg: #23222e;
+  --search-bg-focus: #282734;
+  --search-border: rgba(190, 182, 255, 0.14);
+  --search-text: var(--text);
+  --search-placeholder: #8d8aa3;
+  --search-icon: #a39fc0;
+  --search-shadow: none;
+  color: var(--text);
+  color-scheme: dark;
+}
+:root[data-theme="dark"] .vx-app .bg-white { background-color: var(--surface); }
+:root[data-theme="dark"] .vx-app :is(.bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75) { background-color: rgb(28 28 37 / 0.85); }
+:root[data-theme="dark"] .vx-app :is(.bg-white\/70, .bg-white\/60, .bg-white\/55, .bg-white\/50) { background-color: rgb(40 40 52 / 0.6); }
+:root[data-theme="dark"] .vx-app :is(.border-white, .border-white\/80, .border-white\/70, .border-white\/60, .border-white\/50) { border-color: rgb(255 255 255 / 0.1); }
+:root[data-theme="dark"] .vx-app .vn2 {
+  --vn2-paper: #1f1f29;
+  --vn2-ink: #ececf3;
+  --vn2-ink-soft: #a3a1b7;
+  --vn2-rule: rgba(180, 170, 255, 0.16);
+}
+
+/* The embedded Files, Media and Calculator modules take the same background. */
+.vx-app .vm-app,
+.vx-app .vf-app,
+.vx-app .vxc { background: var(--app-bg); }
+
+/* Media's and Files' headers take the app background, not Media's own violet. */
+.vx-app :is(.vm-sticky-controls, .vf-header) {
+  background: color-mix(in srgb, var(--app-flat, #ffffff) 94%, transparent);
+  border-bottom-color: var(--border);
+}
+
+/* Dark: Media, Files and Calculator (their modules draw with their own colours). */
+:root[data-theme="dark"] .vx-app {
+  & .vx-cloud-notice { color: var(--text-secondary); background: var(--surface-secondary); border-color: var(--border); }
+  & .vm-app {
+    --vm-text: var(--text);
+    --vm-muted: var(--text-tertiary);
+    --vm-glass: linear-gradient(135deg, rgba(44, 44, 58, 0.92), rgba(30, 30, 40, 0.88));
+    color: var(--text);
+  }
+  & .vm-app :is(h1, h2, h3, strong) { color: var(--text); }
+  & .vm-sticky-controls { background: color-mix(in srgb, #121218 92%, transparent); border-bottom-color: var(--border); }
+  & .vm-glass { border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+  & .vm-bottom { --vm-glass: linear-gradient(120deg, rgba(44, 44, 58, 0.94), rgba(30, 30, 40, 0.92)); }
+  & .vm-filter-line [data-slot="tabs-list"] { background: var(--surface-secondary); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+  & :is(.vm-round, .vm-text-link, .vm-bottom-search-toggle) { background: var(--surface-secondary); border-color: rgba(255, 255, 255, 0.08); color: var(--text-secondary); box-shadow: none; }
+  & :is(.vm-dock-indicator, .vf-dock-indicator) { background: rgba(127, 114, 255, 0.24); box-shadow: none; }
+  & .vf-app {
+    --vf-ink: var(--text);
+    --vf-muted: var(--text-tertiary);
+    --vf-line: var(--border);
+    --vf-surface: rgba(28, 28, 37, 0.85);
+    color: var(--text);
+  }
+  & .vf-app :is(h1, h2, h3, strong) { color: var(--text); }
+  & .vf-header { background: color-mix(in srgb, #121218 92%, transparent); border-bottom-color: var(--border); }
+  & .vf-icon { background: var(--surface-secondary); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; color: var(--text-secondary); }
+  & .vf-folder-card { background: var(--surface); border-color: var(--border); }
+  & :is(.vf-bottom, .vf-bottom-search-toggle) { background: var(--surface-secondary); border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+  & .vxc { --key: #252530; --lavender: rgba(127, 114, 255, 0.2); --line: var(--border); --muted: var(--text-tertiary); color: var(--text); }
+  & .vxc :is(.display, .mode-switch, .pad-tabs) { background: var(--surface); }
+  & .vxc .mode-switch::before,
+  & .vxc .pad-tabs button.selected { background: var(--surface-hover); box-shadow: none; }
+  & .vxc :is(.key.function, .key.operator) { color: #b9b1ff; }
+  & .vxc :is(.science-key, .photo-actions button) { background: rgba(127, 114, 255, 0.14); color: #c4bcff; }
+  & .vxc .solution-pane { background: #121218; }
+}
+/* «Фон поиска: белый» stays white inside dark apps too. */
+:root[data-search="white"][data-theme="dark"] .vx-app {
+  --search-bg: #ffffff;
+  --search-bg-focus: #ffffff;
+  --search-border: rgba(255, 255, 255, 0.4);
+  --search-text: #17171b;
+  --search-placeholder: #8a879b;
+  --search-icon: #7c7699;
+  --search-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* Step 2.13: the Vibex phone tab bar (the reference video): a floating, rounded, softly translucent bar with
+   a light blur; one capsule under the active tab. The content scrolls under it (its lists keep room below). */
+/* Step 2.15: the tab bar is the system glass (the one material); the moving capsule stays its own. */
+.vx-app {
+  --vx-tabbar-capsule: color-mix(in srgb, var(--primary) 12%, rgba(24, 18, 60, 0.03));
+  --vx-tabbar-ring: rgba(255, 255, 255, 0.9);
+}
+:root[data-theme="dark"] .vx-app {
+  --vx-tabbar-capsule: color-mix(in srgb, var(--primary) 26%, rgba(255, 255, 255, 0.04));
+  --vx-tabbar-ring: rgba(30, 30, 40, 0.9);
+}
+.vx-tabbar {
+  background: var(--glass-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+.vx-tabbar-capsule {
+  background: var(--vx-tabbar-capsule);
+}
+.vx-has-tabbar .vx-tab-scroll {
+  padding-bottom: 84px;
+  scroll-padding-bottom: 84px;
+}
+/* Step 2.13: Главная's mode switch («Публикации / Посты») and its top bar (it slides away with the scroll). */
+.vx-feed-switch {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.vx-feed-switch-pill {
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(24, 18, 60, 0.08),
+    0 4px 12px -6px rgba(40, 28, 110, 0.25);
+}
+.vx-feed-top {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+/* Step 2.13: Vibex notifications: each one a soft card on the page (the chat cards' tokens). */
+.vx-note-card {
+  background: var(--chat-card);
+  box-shadow: var(--chat-card-shadow);
+}
+.vx-note-card:hover {
+  background: color-mix(in srgb, var(--chat-card) 94%, var(--primary));
+}
+.vx-note-card-unread {
+  background: color-mix(in srgb, var(--chat-card) 95%, var(--primary));
+}
+
+/* Step 2.15: Notification Center cards and chips on the system glass. */
+.vx-nc-card {
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 0 0 1px rgba(24, 18, 60, 0.04), 0 1px 2px rgba(24, 18, 60, 0.05), 0 8px 20px -14px rgba(40, 28, 110, 0.22);
+  transition: background-color 160ms var(--ease-out);
+}
+.vx-nc-card:hover { background: rgba(255, 255, 255, 0.8); }
+.vx-nc-chip { background: rgba(24, 18, 60, 0.06); transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+.vx-nc-chip:hover { background: rgba(24, 18, 60, 0.1); }
+.vx-nc-chip[data-armed] { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+:root[data-theme="dark"] .vx-nc-card { background: rgba(255, 255, 255, 0.07); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 22px -16px rgba(0, 0, 0, 0.7); }
+:root[data-theme="dark"] .vx-nc-card:hover { background: rgba(255, 255, 255, 0.1); }
+:root[data-theme="dark"] .vx-nc-chip { background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="dark"] .vx-nc-chip:hover { background: rgba(255, 255, 255, 0.13); }
+/* Step 2.15 (PC): a selected desktop icon (Ctrl / Cmd + click or the selection frame). */
+.vx-selected { background: color-mix(in srgb, var(--primary) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent); }
+
+/*
+ * Stage F: press and hold. A held app icon / widget grows a little (≈4.5 %) and settles back when let go.
+ * The individual `scale` property composes with the edit-mode wiggle (a transform) and never moves the
+ * grid or the hit area. Growing is slow (it follows the long press), settling back is quick.
+ */
+[data-tile],
+.vx-press {
+  transition: scale 220ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+[data-tile][data-pressed],
+.vx-press[data-pressed] {
+  scale: 1.045;
+  transition: scale 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vx-press[data-pressed] {
+  scale: 1.03;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tile][data-pressed],
+  .vx-press[data-pressed] {
+    scale: 1;
+  }
+}
+
+/* Update 2 · B6: a calculator widget key answers on its own, softly and at once (the widget stays still). */
+.vx-calc-key {
+  transition:
+    transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 110ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.vx-calc-key:active {
+  transform: scale(0.94);
+  filter: brightness(0.94);
+  transition-duration: 40ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-calc-key:active {
+    transform: none;
+  }
+}
+
+/* Update 2 · D: clock hands turn on the compositor (see apps/clock/analog.tsx). */
+@keyframes vx-hand-spin {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Update 3 · A: the app pictures in the phone switcher are pictures only. Nothing inside takes a touch
+   (pointer-events-auto in the copy cannot win over !important) and no copied scroll container stays a
+   native scroll layer (iOS would scroll it under the finger). */
+.vx-snapshot,
+.vx-snapshot * {
+  pointer-events: none !important;
+  touch-action: none !important;
+  user-select: none !important;
+}
+.vx-snapshot [data-snap-scroller] {
+  overflow: hidden !important;
+  scroll-snap-type: none !important;
+}
+
+/* Update 3 · C1 (SR2488): the chat header floats over the history on phones. Behind the capsules a soft
+   fade (blur that thins out downwards) keeps them readable while the messages scroll under them. */
+.vx-chat-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -14px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 82%, transparent) 0%, color-mix(in srgb, var(--surface) 55%, transparent) 62%, transparent 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+/* Update 4: an app logo is a whole tile (see TileLogo). Inside AppTile it replaces the white plate: the
+   logo fills the tile; only a soft violet shadow stays under it, like the artwork's own glow. */
+.vx-app-tile:has(> [data-tile-logo]),
+.vx-app-tile:has(> [data-glyph-box] > [data-tile-logo]) {
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 2px 7px rgba(72, 52, 190, 0.16));
+}
+.vx-app-tile > [data-tile-logo] {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Update 4 · C: the new Clock / Notes widgets sit on the logos' soft lavender surface. */
+.vx-logo-surface { background: linear-gradient(135deg, #ffffff 0%, #f5f2ff 55%, #ebe5ff 100%); }
+[data-theme="dark"] .vx-logo-surface { background: linear-gradient(135deg, #24203a 0%, #1d1a2c 60%, #29224a 100%); }
+
+/* Update 4 · C2: the Calculator widget in the colours of its new logo (not glassier than before). */
+.vx-calc-digit { background: rgba(255, 255, 255, 0.82); color: var(--text); box-shadow: inset 0 0 0 1px rgba(120, 96, 230, 0.08); }
+.vx-calc-fn { background: #f0ecfd; color: #6a6488; }
+.vx-calc-op { background: #e9e2ff; color: #6a3cf2; }
+.vx-calc-eq { background: linear-gradient(135deg, #9172ff, #5a33ef); color: #fff; box-shadow: 0 4px 10px -4px rgba(90, 51, 239, 0.55); }
+[data-theme="dark"] .vx-calc-digit { background: rgba(255, 255, 255, 0.08); box-shadow: none; }
+[data-theme="dark"] .vx-calc-fn { background: rgba(255, 255, 255, 0.05); color: #b9b3d6; }
+[data-theme="dark"] .vx-calc-op { background: rgba(124, 92, 255, 0.22); color: #c4b2ff; }
+
+/* Update 4 · F (SR7854): the floating tab bar turns compact while the content is scrolled down — a little
+   narrower and lower, the icons a touch smaller, the active capsule still under the active tab — and comes
+   back to its full size on the way up. Fast and smooth; still with reduced motion. */
+.vx-tabbar {
+  height: 60px;
+  max-width: 460px;
+  transition: max-width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vx-tabbar-capsule { top: 6px; height: 48px; transition: top 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.vx-tabbar-item { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.vx-tabbar[data-compact] { height: 50px; max-width: min(340px, 76%); transform: translateY(4px); }
+.vx-tabbar[data-compact] .vx-tabbar-capsule { top: 5px; height: 40px; }
+.vx-tabbar[data-compact] .vx-tabbar-item { transform: scale(0.88); }
+.vx-tabbar-still, .vx-tabbar-still .vx-tabbar-capsule, .vx-tabbar-still .vx-tabbar-item { transition: none; }
+/* A press: the tab answers under the finger. */
+.vx-tabbar button:active .vx-tabbar-item { transform: scale(0.9); }
+.vx-tabbar[data-compact] button:active .vx-tabbar-item { transform: scale(0.8); }
+
+/* Update 4 · C: the Clock widget picture dims a little in the dark theme. */
+[data-theme="dark"] .vx-clock-art img {
+  filter: brightness(0.82) saturate(1.05);
+}

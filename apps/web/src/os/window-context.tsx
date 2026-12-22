@@ -1,0 +1,1 @@
+const win={params:{},paramsVersion:0,toggleMaximize(){}};export const useWindow=()=>win;export const WindowHeader=({children,right,className}:any)=><header className={"flex items-center justify-between "+className}>{children}{right}</header>
