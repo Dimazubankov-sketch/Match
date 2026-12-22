@@ -236,6 +236,10 @@ export function useChat(id: string | null) {
 export function useMessages(id: string) {
   return useInfiniteQuery({
     queryKey: vk.messages(id),
+    refetchInterval: (q) => {
+      const times=q.state.data?.pages.flatMap((p:any)=>p.items.map((m:any)=>m.expiresAt).filter(Boolean)) ?? []
+      return times.length ? Math.max(300,Math.min(...times)-Date.now()+100) : false
+    },
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => api.get<VibexPage<VibexMessageDto>>(`/api/vibex/chats/${id}/messages${qs({ before: pageParam, limit: 50 })}`),
     getNextPageParam: (last) => last.next,

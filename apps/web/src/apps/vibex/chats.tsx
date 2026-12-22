@@ -1,3 +1,4 @@
+import {ChatEvent,useWallpaper} from "./appearance"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AnimatePresence, Reorder, motion, useDragControls, useReducedMotion } from "motion/react";
 import {
@@ -58,6 +59,7 @@ function Preview({ chat }: { chat: VibexChatDto }) {
   const t = useT();
   const m = chat.lastMessage;
   if (!m) return <span className="text-text-tertiary">{chat.group ? t("vibex.group.created") : t("vibex.chat.empty", { name: chat.peer?.firstName ?? "" })}</span>;
+  if ((m as any).service) return <>{m.mine ? (m as any).offer ? "Вы изменили фон" : (m as any).acceptedOffer ? "Вы установили обои собеседника" : m.text : m.text}</>;
   // Groups: who wrote it.
   const author = chat.group && !m.mine ? chat.group.members.find((x) => x.id === m.senderId)?.firstName : null;
   // Step 2.11: voice and video messages read with their marks (the same video mark as the record button).
@@ -672,7 +674,7 @@ function Bubble({
           "flex flex-col gap-1.5 overflow-hidden",
           // Step 2.12: with photos the bubble is as wide as they are and they reach its edges (no coloured frame).
           images.length > 0 ? "w-[min(84%,400px)] pb-0.5" : "max-w-[min(80%,520px)]",
-          mine ? "bg-primary text-white" : "bg-surface text-text shadow-tile",
+          mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
           "rounded-[18px]",
           tail && (mine ? "rounded-br-[6px]" : "rounded-bl-[6px]"),
         )}
@@ -864,6 +866,7 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
       data-testid={preview ? "preview-messages" : "messages"}
     >
       {items.map((m, i) => {
+        if ((m as any).service) return <ChatEvent key={m.id} m={m}/>;
         const older = items[i + 1];
         const newer = items[i - 1];
         const tail = !newer || newer.mine !== m.mine || dayKey(newer.createdAt) !== dayKey(m.createdAt);
@@ -1211,7 +1214,7 @@ function MessageComposer({
             aria-label={t("vibex.chat.send")}
             data-testid="chat-send"
           >
-            {send.isPending ? <Spinner size={16} /> : <RiSendPlaneFill className="size-[18px]" />}
+            {send.isPending ? <Spinner size={16} /> : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 21V4M4.5 11.5 12 4l7.5 7.5"/></svg>}
           </motion.button>
         )}
       </div>
@@ -1335,6 +1338,7 @@ function ConversationView({
     ro.observe(el);
     return () => ro.disconnect();
   }, [floating]);
+  const wallpaper=useWallpaper(c);
   const head = (
     <>
       <ChatHeader chat={c} onBack={onBack} floating={floating} onInfo={() => (c.group ? setInfo(true) : setChatInfo(true))} onProfile={() => c.peer && push({ kind: "person", id: c.peer.id })} />
@@ -1352,7 +1356,7 @@ function ConversationView({
           {head}
         </div>
       )}
-      <div ref={setHost} className="relative flex min-h-0 flex-1 flex-col bg-surface-secondary/50">
+      <div {...wallpaper} ref={setHost} className="relative flex min-h-0 flex-1 flex-col bg-surface-secondary/50">
         <Messages chat={c} actions={listActions} />
         {selection ? (
           <SelectionBar chat={c} selected={selected} onClose={() => setSelection(null)} onForward={(ids) => setForwarding(ids)} />

@@ -61,7 +61,7 @@ export function PushDrawer({
   const shadow = useTransform(progress, (p) => `-${Math.round(14 * p)}px 0 ${Math.round(40 * p)}px rgba(20, 16, 60, ${(0.14 * p).toFixed(3)})`);
   const menuWidth = w;
   const menuVisibility = useTransform(progress, (p) => (p <= 0.001 ? "hidden" : "visible"));
-  const contentOpacity = useTransform(progress, [0, 1], [1, 0.5]);
+  const clipPath = useTransform(() => `inset(0 ${Math.max(0,w.get()-fgX.get()+menuX.get())}px 0 0)`);
 
   // Step 2.11: one animation at a time. A new open / close replaces the running one from where it is
   // (rapid toggles never stack, never leave a half-open screen); unmounting stops it.
@@ -87,7 +87,7 @@ export function PushDrawer({
       <motion.aside
         className="absolute inset-y-0 left-0 z-0 flex touch-pan-y flex-col bg-surface"
         // Fully closed: not painted at all (it is off screen under the app, and must not be found or hit).
-        style={{ x: menuX, width: menuWidth, visibility: menuVisibility }}
+        style={{ x: menuX, clipPath, width: menuWidth, visibility: menuVisibility }}
         aria-hidden={!open}
         inert={!open}
         data-testid={`${testId}-menu`}
@@ -96,11 +96,10 @@ export function PushDrawer({
       </motion.aside>
       <motion.div
         className="vx-app-bg relative isolate z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-        style={{ x: fgX, borderTopLeftRadius: radius, borderBottomLeftRadius: radius, boxShadow: shadow }}
+        style={{ x: fgX, backgroundColor:"var(--color-surface,white)", borderTopLeftRadius: radius, borderBottomLeftRadius: radius, boxShadow: shadow }}
         data-testid={`${testId}-screen`}
       >
-        {/* Step 2.10: while the menu is out, the screen's contents (texts, pictures) fade to half; its background stays. */}
-        <motion.div className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ opacity: contentOpacity }} data-testid={`${testId}-content`}>
+        <motion.div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`${testId}-content`}>
           {children}
         </motion.div>
         {open && (

@@ -1,3 +1,4 @@
+import {HandleForm} from "./auth-screen"
 import type { ReactNode } from "react";
 import { RiChat3Line, RiImageLine, RiLockLine, RiNotification3Line, RiUserForbidLine } from "@remixicon/react";
 import type { VibexAudience, VibexSettings } from "@voidex/shared";
@@ -26,6 +27,7 @@ export function VibexSettingsScreen() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="vibex-settings">
+      <details className="rounded-2xl bg-surface p-4"><summary className="cursor-pointer font-semibold">Профиль · @{me.data?.person.handle}</summary><HandleForm key={me.data!.person.handle} profile={{handle:me.data!.person.handle,changeAfter:(me.data as any).changeAfter}}/></details>
       <Group icon={<RiLockLine />} title={t("vibex.settings.privacy")}>
         <Choice<VibexAudience>
           label={t("vibex.settings.whoMessages")}

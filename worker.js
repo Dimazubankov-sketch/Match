@@ -1,0 +1,230 @@
+const uid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), page=items=>({items,next:null}), ok={ok:true}
+const defaults={"privacy":{"messages":"everyone","profile":"everyone","posts":"everyone","readReceipts":true,"blocked":[],"presence":"everyone"},"notifications":{"messages":true,"comments":true,"likes":true,"follows":true},"media":{"autoplay":true,"quality":"auto"},"chats":{"order":"mixed"},"feed":{"mode":"recommended"}}
+function user(firstName,handle='m'+uid().slice(0,8)){
+ return {id:uid(),firstName,lastName:'',handle,address:'@'+handle,avatarVersion:0,coverVersion:0,following:[],settings:structuredClone(defaults),bio:'',city:'',website:''}
+}
+function post(owner,text,media=[]){return {id:uid(),owner,text,media,createdAt:now(),editedAt:null,likes:[],bookmarks:[],reposts:[],views:[],comments:[],hidden:[],shares:0}}
+function seed(){
+ return {schema:2,users:[],posts:[],sessions:[],chats:[],stories:[],files:{},activity:[]}
+}
+const clean=h=>String(h??'').normalize('NFKC').trim().replace(/^@/,'')
+const key=h=>clean(h).toLowerCase()
+function prune(s){
+ let dirty=false
+ for(const c of s.chats){
+  const alive=m=>!m.expiresAt||m.expiresAt>Date.now()
+  if(c.messages.every(alive))continue
+  dirty=true
+  c.messages=c.messages.filter(alive)
+  c.starred=c.starred.filter(alive)
+  for(const m of [...c.messages,...c.starred])if(m.replyTo&&!alive(m.replyTo))m.replyTo=null
+ }
+ return dirty
+}
+const fail=(status=404)=>{throw Response.json({error:{code:'not_found',message:'Недоступно'}},{status})}
+function toggle(list,id,on){const i=list.indexOf(id);if(on&&i<0)list.push(id);if(!on&&i>=0)list.splice(i,1)}
+function api(s,path,method,h,q,b,browser){
+ const [area,id,op,more]=path.split('/'),get=method==='GET',del=method==='DELETE',add=method==='POST'
+ const find=id=>s.users.find(u=>u.id===id)||fail()
+ const matches=t=>t.toLowerCase().includes((q.q||'').toLowerCase().replace(/^@/,''))
+ const person=({id,firstName,lastName,handle,address,avatarVersion})=>({id,firstName,lastName,name:(firstName+' '+lastName).trim(),handle,address,avatarVersion})
+ const sessions=()=>s.sessions.filter(x=>x.browser===browser&&Date.parse(x.expiresAt)>Date.now()).map(({sessionId,profileId,expiresAt})=>({...person(find(profileId)),sessionId,profileId,expiresAt,own:false}))
+ const available=(h,except)=>!s.users.some(x=>x.id!==except&&key(x.handle)===key(h))
+ const validate=(raw,except)=>{
+ const handle=clean(raw)
+ if(!/^[\p{L}\p{N}_.+!-]{1,32}$/u.test(handle))fail(400)
+ if(!available(handle,except))fail(409)
+ return handle
+ }
+ if(area==='auth'){
+ if(id==='available')return {available:available(q.handle)}
+ if(id==='profiles')return sessions()
+ if(id==='sign-out'){s.sessions=s.sessions.filter(x=>x.browser!==browser||x.sessionId!==b.sessionId);return ok}
+ if(id!=='demo'||!add)fail()
+ const [first,...last]=String(b.name||'').trim().slice(0,64).split(/\s+/)
+ if(!first||String(b.name).includes('@'))fail(400)
+ const u=user(first,validate(b.handle))
+ u.lastName=last.join(' ')
+ s.users.unshift(u)
+ s.sessions.push({sessionId:uid(),profileId:u.id,browser,expiresAt:new Date(Date.now()+2592000000).toISOString()})
+ return sessions().at(-1)
+ }
+ const me=sessions().find(x=>x.sessionId===h.get('x-vibex-session'))?.profileId||fail(403),u=find(me)
+ const can=(x,k)=>x.id===me||(!x.settings.privacy.blocked.includes(me)&&!u.settings.privacy.blocked.includes(x.id)&&(x.settings.privacy[k]==='everyone'||x.settings.privacy[k]==='followers'&&u.following.includes(x.id)))
+ const profile=x=>({person:person(x),me:x.id===me,bio:x.bio,city:x.city,website:x.website,coverVersion:x.coverVersion,posts:s.posts.filter(p=>p.owner===x.id).length,followers:s.users.filter(a=>a.following.includes(x.id)).length,following:x.following.length,followed:u.following.includes(x.id),followsMe:x.following.includes(me),visible:can(x,'profile'),canMessage:can(x,'messages')})
+ const notify=(owner,type,p)=>{if(owner!==me)s.activity.unshift({id:uid(),owner,type,actor:person(u),createdAt:now(),read:false,following:find(owner).following.includes(me),postId:p?.id||null,postText:p?.text||'',postMedia:null,chatId:null,chatTitle:null,storyId:null,commentId:null})}
+ const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts'))
+ const dto=p=>({id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
+ const list=s.users.filter(x=>x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
+ const files=ids=>(ids||[]).map(i=>s.files[i]).filter(Boolean)
+ if(area==='me'||area==='activate')return {person:person(u),changeAfter:u.changeAfter,activated:true,settings:u.settings}
+ if(area==='settings'){if(!get)for(const k of Object.keys(defaults))Object.assign(u.settings[k],b[k]);return u.settings}
+ if(area==='profile'){
+ if(method==='PATCH'&&b.handle!==undefined&&clean(b.handle)!==u.handle){
+ if(u.changeAfter>Date.now())fail(429)
+ u.handle=validate(b.handle,me)
+ u.address='@'+u.handle
+ u.changeAfter=Date.now()+30*86400000
+ for(const a of s.activity)if(a.actor.id===me)a.actor=person(u)
+ for(const p of s.posts)for(const cm of p.comments)if(cm.author.id===me)cm.author=person(u)
+ }
+ if(['avatar','cover'].includes(id)){u[id]=del?null:b.id;u[id+'Version']=del?0:Date.now()}
+ else for(const k of ['firstName','lastName','bio','city','website'])if(typeof b[k]==='string')u[k]=b[k].slice(0,500)
+ return profile(u)
+ }
+ if(area==='people'){
+ if(!id||id==='suggested')return list.map(person)
+ if(id==='by-handle')return person(s.users.find(a=>key(a.handle)===key(decodeURIComponent(op)))||fail())
+ const x=find(id)
+ if(op==='follow'){toggle(u.following,id,!del);if(!del)notify(id,'follow')}
+ if(op==='followers')return s.users.filter(a=>a.following.includes(id)).map(person)
+ if(op==='following')return x.following.map(i=>person(find(i)))
+ if(op==='avatar'||op==='cover')return {download:x[op]||fail()}
+ const own=posts.filter(p=>p.owner===id||p.reposts.includes(id))
+ if(op==='media')return page(own.flatMap(p=>p.media.map(file=>({file,postId:p.id,createdAt:p.createdAt}))))
+ if(op==='posts'||op==='publications')return page(own.map(dto))
+ return profile(x)
+ }
+ if(area==='files'){if(add){s.files[b.id]=b;return b}if(del)return ok;return {download:s.files[id]?.id||fail()}}
+ if(area==='feed'||area==='explore')return page(posts.filter(p=>q.mode!=='following'||u.following.includes(p.owner)).map(dto))
+ if(area==='search')return {people:list.map(person),posts:posts.filter(p=>matches(p.text)).map(dto),following:u.following}
+ if(area==='activity'){
+ const items=s.activity.filter(x=>x.owner===me)
+ if(id==='read')items.forEach(x=>x.read=true)
+ return {...page(items),unread:items.filter(x=>!x.read).length}
+ }
+ if(area==='views'){for(const p of posts)if(b.postIds.includes(p.id))toggle(p.views,me,true);return ok}
+ if(area==='history')return page(posts.filter(p=>p[q.kind==='liked'?'likes':'bookmarks'].includes(me)).map(p=>({postId:p.id,at:p.createdAt,post:dto(p)})))
+ if(area==='comments'){for(const p of posts)p.comments=p.comments.filter(c=>c.id!==id||c.author.id!==me&&p.owner!==me);return ok}
+ if(area==='posts'&&op!=='share'){
+ if(!id&&add){const p=post(me,b.text||'',files([...(b.mediaIds||[]),...(b.fileIds||[])]));s.posts.unshift(p);return dto(p)}
+ const p=posts.find(x=>x.id===id)||fail()
+ if(op==='comments'){
+ if(get)return p.comments.map(c=>({...c,mine:c.author.id===me}))
+ const parent=p.comments.find(c=>c.id===b.replyToId)
+ const c={id:uid(),postId:id,author:person(u),text:b.text,createdAt:now(),rootId:parent?.rootId||parent?.id||null,replyTo:parent?{commentId:parent.id,person:parent.author}:null,replies:0}
+ if(parent)parent.replies++
+ p.comments.push(c);notify(p.owner,'comment',p);return {...c,mine:true}
+ }
+ if(['like','bookmark','repost'].includes(op)){toggle(p[op+'s'],me,!del);if(!del&&op==='like')notify(p.owner,'like',p)}
+ if(op==='hide'||op==='report')toggle(p.hidden,me,true)
+ if(!op&&p.owner===me){if(del)s.posts=s.posts.filter(x=>x!==p);else if(!get){p.text=b.text;p.editedAt=now()}}
+ return dto(p)
+ }
+ const chats=s.chats.filter(c=>c.members.includes(me))
+ const msg=m=>({...m,mine:m.senderId===me})
+ const chat=c=>({theme:c.themes?.[me],privacy:!!c.privacy?.[me],ttl:c.ttl||0,id:c.id,kind:c.kind,peer:c.kind==='direct'?person(find(c.members.find(i=>i!==me)||me)):null,group:c.kind==='group'?{title:c.title,avatarFileId:c.avatarFileId,members:c.members.map(i=>person(find(i))),role:c.members[0]===me?'owner':'member'}:null,lastMessage:c.messages.length?msg(c.messages[0]):null,lastMessageAt:c.messages[0]?.createdAt||c.createdAt,unread:c.messages.filter(m=>m.senderId!==me&&m.createdAt>(c.read[me]||'')).length,pinnedPosition:c.pins[me]??null,peerReadAt:c.read[c.members.find(i=>i!==me)]||null,muted:!!c.muted[me],pins:c.starred,canPin:true})
+ function create(members,title){
+ const c={id:uid(),kind:title?'group':'direct',title,avatarFileId:b.avatarFileId||null,members:[...new Set([me,...members])],messages:[],read:{},muted:{},pins:{},starred:[],createdAt:now()}
+ s.chats.unshift(c);return c
+ }
+ const direct=i=>can(find(i),'messages')?(chats.find(c=>c.kind==='direct'&&c.members.includes(i))||create([i])):fail(403)
+ function send(c,v){
+ const m={id:uid(),conversationId:c.id,senderId:me,text:v.text||'',kind:v.kind||'text',files:files(v.fileIds),createdAt:now(),durationMs:v.durationMs||null,replyTo:c.messages.find(m=>m.id===v.replyToId)||null,...(v.sharedPost?{sharedPost:v.sharedPost}:{}),...(c.ttl?{expiresAt:Date.now()+c.ttl*1000}:{})}
+ if(m.replyTo)m.replyTo={...m.replyTo,replyTo:null}
+ c.messages.unshift(m);return msg(m)
+ }
+ if(area==='posts'&&op==='share'){const p=posts.find(x=>x.id===id)||fail();for(const i of b.userIds)send(direct(i),{...b,sharedPost:dto(p)});p.shares+=b.userIds.length;return ok}
+ if(area==='groups'&&!id)return chat(create(b.memberIds,b.title))
+ if(area==='messages'){
+ for(const c of chats){
+ const m=c.messages.find(x=>x.id===id&&x.senderId===me)
+ if(m&&method==='PATCH'){m.text=b.text;m.editedAt=now();return msg(m)}
+ if(del||id==='delete')c.messages=c.messages.filter(x=>x.senderId!==me||!(b.messageIds||[id]).includes(x.id))
+ }
+ return ok
+ }
+ if(area==='chats'||area==='groups'){
+ if(!id)return chats.map(chat).sort((a,b)=>b.lastMessageAt.localeCompare(a.lastMessageAt))
+ if(id==='direct')return chat(direct(b.userId))
+ if(id==='pins'){for(const c of chats){const i=b.conversationIds.indexOf(c.id);c.pins[me]=i<0?null:i}return ok}
+ if(id==='search')return {chats:chats.map(chat).filter(c=>matches(c.peer?.name||c.group?.title||'')),messages:chats.flatMap(c=>c.messages.filter(m=>matches(m.text)).map(m=>({chat:chat(c),message:msg(m)})))}
+ const c=chats.find(x=>x.id===id)||fail()
+ if(op==='appearance'&&add){
+ const event=(text,data={})=>c.messages.unshift({id:uid(),conversationId:c.id,senderId:me,text,kind:'text',files:[],createdAt:now(),service:true,...data})
+ c.themes??={};c.privacy??={}
+ if(typeof b.privacy==='boolean')c.privacy[me]=b.privacy
+ if([0,10,60,3600,86400,604800].includes(b.ttl)){
+ c.ttl=b.ttl
+ event(u.firstName+(b.ttl?' · автоудаление через '+b.ttl+' с':' · автоудаление выключено'))
+ }
+ if(b.theme){
+ const {id,file}=b.theme
+ if(!['plain','orbit','ice','dusk','mint','photo'].includes(id))fail(400)
+ if(id==='photo'&&(!(typeof file==='string')||s.files[file]?.kind!=='image'))fail(400)
+ const theme=id==='photo'?{id,file}:{id}
+ c.themes[me]=theme
+ event(u.firstName+' меняет фон чата',{offer:theme})
+ }
+ if(b.accept){
+ const m=c.messages.find(m=>m.id===b.accept&&m.offer&&m.senderId!==me&&!m.accepted)||fail(409)
+ c.themes[me]=m.offer
+ m.accepted=true
+ event(u.firstName+' установил(а) ваши обои',{acceptedOffer:true})
+ }
+ return chat(c)
+ }
+ if(op==='messages')return add?send(c,b):page(c.messages.map(msg))
+ if(op==='media'||op==='search')return page(c.messages.filter(m=>op==='media'?m.files.length:matches(m.text)).map(msg))
+ if(op==='read')c.read[me]=now()
+ if(op==='clear')c.messages=[]
+ if(op==='delete'||op==='leave'){c.members=c.members.filter(i=>i!==me);return ok}
+ if(op==='pins'){if(del)c.starred=c.starred.filter(x=>x.id!==more);else {const m=c.messages.find(x=>x.id===b.messageId);if(m)c.starred.unshift({...m,pinnedAt:now()})}}
+ if(b.muted!==undefined)c.muted[me]=b.muted
+ if(c.members[0]===me&&b.title)c.title=b.title
+ return chat(c)
+ }
+ if(area==='stories'){
+ const story=x=>({...x,owner:person(find(x.owner)),seen:x.views.includes(me),mine:x.owner===me,views:x.views.length,archived:x.expiresAt<now(),myReaction:x.reactions[me],reactions:Object.keys(x.reactions).length})
+ if(id==='archive')return s.stories.filter(x=>x.owner===me&&x.expiresAt<now()).map(story)
+ if(!id&&get)return s.users.map(a=>{const stories=s.stories.filter(x=>x.owner===a.id&&x.expiresAt>now()).map(story);return {stories,person:person(a),mine:a.id===me,seen:stories.every(x=>x.seen)}}).filter(g=>g.stories.length)
+ if(!id){const file=s.files[b.fileId]||fail(),x={id:uid(),owner:me,file,kind:file.kind==='video'?'video':'photo',createdAt:now(),expiresAt:new Date(Date.now()+86400000).toISOString(),views:[],reactions:{}};s.stories.unshift(x);return story(x)}
+ const x=s.stories.find(x=>x.id===id)||fail()
+ if(del&&x.owner===me)s.stories=s.stories.filter(i=>i!==x)
+ if(op==='view')toggle(x.views,me,true)
+ if(op==='viewers')return x.views.map(i=>({person:person(find(i)),viewedAt:x.createdAt,reaction:x.reactions[i]}))
+ if(op==='react')x.reactions[me]=b.reaction
+ if(op==='reply'){const c=direct(x.owner);return {chatId:c.id,message:send(c,b)}}
+ return ok
+ }
+ fail()
+}
+export default {async fetch(req,env){
+try{
+ const url=new URL(req.url),h=req.headers,method=req.method
+ if(!url.pathname.startsWith('/api/vibex/')){
+ const p=url.pathname==='/'||url.pathname.startsWith('/u/')?'/index.html':url.pathname
+ if(!Object.hasOwn(assets,p))fail()
+ const type={js:'text/javascript',html:'text/html; charset=utf-8',css:'text/css',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}[p.split('.').pop()]
+ return new Response(Uint8Array.from(atob(assets[p]),x=>x.charCodeAt(0)),{headers:{'Content-Type':type,'Cache-Control':p.startsWith('/assets/')?'private,max-age=86400':'no-cache'}})
+ }
+ const store=env.BUCKET, path=url.pathname.slice(11), q=Object.fromEntries(url.searchParams)
+ const browser=h.get('cookie')?.match(/(?:^|; *)match_demo=([a-f0-9-]{36})/)?.[1]||uid()
+ const ct=h.get('content-type')||''
+ let b={}
+ if(ct.includes('json'))b=await req.json()
+ if(ct.includes('octet-stream')){
+ const bytes=await req.arrayBuffer()
+ if(bytes.byteLength>50000000)fail(413)
+ const filename=decodeURIComponent(h.get('x-file-name')||'image.jpeg'),ext=filename.split('.').pop().toLowerCase()
+ const mimeType=({jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',png:'image/png',gif:'image/gif',mp4:'video/mp4',mov:'video/quicktime',webm:q.purpose==='voice'?'audio/webm':'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg'})[ext]||'application/octet-stream'
+ b={id:uid(),filename,size:bytes.byteLength,mimeType,kind:mimeType.startsWith('application')?'file':mimeType.split('/')[0]}
+ await store.put('files/'+b.id,bytes,{httpMetadata:{contentType:mimeType}})
+ }
+ for(let n=0;n<6;n++){
+ const obj=await store.get('demo.json'),old=obj?await obj.json():null
+ const s=old?.schema===2?old:seed()
+ const dirty=prune(s)||s!==old
+ const result=api(s,path,method,h,q,b,browser)
+ if(result.download){
+ const f=await store.get('files/'+result.download);if(!f)fail()
+ return new Response(f.body,{headers:{'content-type':f.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}})
+ }
+ if((dirty||method!=='GET')&&!(await store.put('demo.json',JSON.stringify(s),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}})))continue
+ const headers={'cache-control':'no-store'}
+ if(path==='auth/demo')headers['set-cookie']='match_demo='+browser+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000'
+ return Response.json(result,{headers})
+ }
+ fail(409)
+}catch(e){if(e instanceof Response)return e;console.error(e);return Response.json({error:{message:'Match error'}},{status:500})}
+}}

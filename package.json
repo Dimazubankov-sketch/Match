@@ -1,1 +1,37 @@
-{"name":"match","type":"module","private":true,"scripts":{"build":"vite build","start":"node --import tsx apps/server/src/start.ts"},"dependencies":{"@electric-sql/pglite":"^0.6.4","@fastify/cookie":"^11.1.6","@fastify/rate-limit":"^11.3.1","@fastify/static":"^11.0.0","@remixicon/react":"^4.9.0","@tailwindcss/vite":"^4.3.5","@tanstack/react-query":"^5.108.9","@vitejs/plugin-react":"^5.2.0","clsx":"^2.1.1","drizzle-kit":"^0.31.11","drizzle-orm":"^0.45.4","fastify":"^5.12.10","libphonenumber-js":"^1.13.19","motion":"^15.0.3","playwright":"^1.66.1","qrcode-generator":"^2.0.4","radix-ui":"^1.9.1","react":"^19.3.1","react-dom":"^19.3.1","tailwindcss":"^4.3.5","tsx":"^4.23.16","vite":"^7.3.8","zod":"^4.6.7","zustand":"^5.1.1"}}
+{
+  "name": "match",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node local.mjs",
+    "dev": "HOST=0.0.0.0 node local.mjs",
+    "test": "node verify.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@remixicon/react": "^4.9.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.9",
+    "@vitejs/plugin-react": "^5.2.0",
+    "clsx": "^2.1.1",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "libphonenumber-js": "^1.13.19",
+    "motion": "^15.0.3",
+    "playwright": "^1.66.1",
+    "qrcode-generator": "^2.0.4",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "vite": "^7.3.8",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  }
+}

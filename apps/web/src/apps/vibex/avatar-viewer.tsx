@@ -12,13 +12,13 @@ import { usePinch } from "./pinch";
  * button (X, Esc or a tap outside), two fingers zoom it. No download or save
  * button and no browser image menu: the photo is shown, not handed out.
  */
-export function AvatarViewer({ person, onClose }: { person: { id: string; name: string; avatarVersion: number } | null; onClose: () => void }) {
+export function AvatarViewer({ person, onClose,cover }: {cover?:string; person: { id: string; name: string; avatarVersion: number } | null; onClose: () => void }) {
   const t = useT();
   const { data: src } = useQuery({
-    queryKey: ["vibex", "avatar", person?.id, person?.avatarVersion],
+    queryKey: ["vibex", cover?"cover":"avatar", person?.id, person?.avatarVersion],
     enabled: !!person && person.avatarVersion > 0,
     staleTime: Infinity,
-    queryFn: async () => URL.createObjectURL(await api.get<Blob>(`/api/vibex/people/${person!.id}/avatar`)),
+    queryFn: async () => URL.createObjectURL(await api.get<Blob>(`/api/vibex/people/${person!.id}/${cover?"cover":"avatar"}`)),
   });
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -59,11 +59,13 @@ export function AvatarViewer({ person, onClose }: { person: { id: string; name: 
             initial={{ scale: 0.86 }}
             animate={{ scale: 1 }}
             exit={{ scale: 0.9 }}
-            className="aspect-square w-[min(88vw,560px)] touch-none select-none overflow-hidden rounded-full [-webkit-touch-callout:none]"
+            className={"touch-none select-none overflow-hidden "+(cover?"w-full":"aspect-square w-[min(86vw,560px)] rounded-full")}
+            transition={{duration:.3,ease:[.22,.85,.26,1]}}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
           >
-            {src && <img src={src} alt="" draggable={false} className="size-full object-cover" style={{ transform: zoom > 1 ? `scale(${zoom})` : undefined }} data-testid="avatar-viewer-image" />}
+            {!src&&(cover?<div className="aspect-[3/1]" style={{background:cover}}/>:<span className="match-avatar size-full"/>)}
+            {src && <img src={src} alt="" draggable={false} className={cover?"max-h-[86dvh] w-full object-contain":"size-full object-cover"} style={{ transform: zoom > 1 ? `scale(${zoom})` : undefined }} data-testid="avatar-viewer-image" />}
           </motion.div>
         </motion.div>
       )}

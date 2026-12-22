@@ -106,6 +106,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
   // Step 2.11: the person's unseen story, opened from the ring on the avatar.
   const [story, setStory] = useState<string | null>(null);
   // Step 2.12: no live story: the avatar opens the photo full screen.
+  const [coverOpen,showCover]=useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const storyGroups = useStories(!!story).data ?? [];
   const coverInput = useRef<HTMLInputElement>(null);
@@ -151,7 +152,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
   return (
     <div className="rounded-[28px] border border-border/60 bg-surface shadow-tile" data-testid="profile-header">
       <div className="relative overflow-hidden rounded-t-[27px]">
-        <Cover person={person} version={profile.coverVersion} className="h-[118px] sm:h-[168px]" />
+        <button className="block w-full" aria-label="Открыть обложку" onClick={()=>showCover(true)}><Cover person={person} version={profile.coverVersion} className="h-[118px] sm:h-[168px]" /></button>
         {profile.me && (
           <button
             type="button"
@@ -168,7 +169,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
       <div className="relative -mt-6 rounded-[24px] bg-surface px-5 pb-5 sm:px-6">
         <div className="flex items-end justify-between gap-3">
           <span className="relative -mt-[38px] inline-flex shrink-0 rounded-full bg-surface p-[5px] shadow-[0_0_0_1px_rgba(108,92,255,0.12),0_10px_28px_-10px_rgba(80,60,200,0.45)]" data-testid="profile-avatar">
-            <StoryHalo personId={person.id} onOpen={() => setStory(person.id)} onNone={person.avatarVersion > 0 ? () => setPhotoOpen(true) : undefined}>
+            <StoryHalo personId={person.id} onOpen={() => setStory(person.id)} onNone={() => setPhotoOpen(true)}>
               <span className="block size-[96px] sm:size-[108px] [&>*]:!size-full">
                 <Avatar name={person.name} userId={person.id} version={person.avatarVersion} size={104} />
               </span>
@@ -360,6 +361,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
         </>
       )}
       <StoryViewer groups={storyGroups} startPerson={story} onClose={() => setStory(null)} onArchive={() => setStory(null)} />
+      <AvatarViewer cover={COVER} person={coverOpen ? {...person,avatarVersion:profile.coverVersion} : null} onClose={()=>showCover(false)} />
       <AvatarViewer person={photoOpen ? person : null} onClose={() => setPhotoOpen(false)} />
       <ProfileQrSheet person={qr ? person : null} onClose={() => setQr(false)} />
     </div>

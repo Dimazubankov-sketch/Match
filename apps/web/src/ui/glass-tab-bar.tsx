@@ -14,8 +14,8 @@ export interface GlassTab<K extends string> {
 }
 
 /** The leading edge moves first (stiff), the trailing one follows (softer): the capsule stretches toward the new tab and settles. */
-const LEAD = { type: "spring", stiffness: 520, damping: 42, mass: 0.9 } as const;
-const TRAIL = { type: "spring", stiffness: 300, damping: 34, mass: 1 } as const;
+const LEAD = { type: "spring", stiffness: 330, damping: 34, mass: 0.9 } as const;
+const TRAIL = { type: "spring", stiffness: 245, damping: 31, mass: 1 } as const;
 /** Sideways travel (px) before a press on the bar becomes a swipe. */
 const SWIPE_SLOP = 4;
 
