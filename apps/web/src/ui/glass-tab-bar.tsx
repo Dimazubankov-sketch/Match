@@ -17,7 +17,7 @@ export interface GlassTab<K extends string> {
 const LEAD = { type: "spring", stiffness: 520, damping: 42, mass: 0.9 } as const;
 const TRAIL = { type: "spring", stiffness: 300, damping: 34, mass: 1 } as const;
 /** Sideways travel (px) before a press on the bar becomes a swipe. */
-const SWIPE_SLOP = 8;
+const SWIPE_SLOP = 4;
 
 /**
  * Update 4 · F (SR7854): how far the content must move in one direction before the bar changes — a
@@ -49,10 +49,10 @@ export function useCompactOnScroll(host: React.RefObject<HTMLElement | null>, re
       const top = el.scrollTop;
       const prev = last.get(el);
       last.set(el, { top, left: el.scrollLeft });
-      if (!prev) return;
-      const dy = top - prev.top;
+      if (!prev && top <= TOP_ZONE) return;
+      const dy = top - (prev?.top ?? 0);
       // Only vertical scrolling counts (a sideways strip changes scrollLeft, not scrollTop).
-      if (!dy || Math.abs(el.scrollLeft - prev.left) > Math.abs(dy)) return;
+      if (!dy || Math.abs(el.scrollLeft - (prev?.left ?? 0)) > Math.abs(dy)) return;
       if (top <= TOP_ZONE) {
         acc = 0;
         dir = 0;
@@ -105,6 +105,8 @@ export function GlassTabBar<K extends string>({
   const wrap = useRef<HTMLDivElement>(null);
   // Update 4 · F: compact while the content is scrolled down; full again on the way up and on a new tab.
   const compact = useCompactOnScroll(wrap, active);
+  const [pressed,press]=useState(false);
+  const selected=useRef(active);
   const buttons = useRef(new Map<K, HTMLButtonElement>());
   const left = useMotionValue(0);
   const right = useMotionValue(0);
@@ -127,7 +129,7 @@ export function GlassTabBar<K extends string>({
   };
   /** Back where the active tab is (a swipe that was taken over or cut short). */
   const settle = () => {
-    const edges = edgesOf(active);
+    const edges = edgesOf(selected.current);
     if (!edges) return;
     void animate(left, edges.l, LEAD);
     void animate(right, edges.r, LEAD);
@@ -135,6 +137,7 @@ export function GlassTabBar<K extends string>({
 
   useLayoutEffect(() => {
     const place = (animateIt: boolean) => {
+      if(swipe.current?.moving)return;
       const e = edgesOf(active);
       if (!e) return;
       const index = items.findIndex((i) => i.key === active);
@@ -150,11 +153,12 @@ export function GlassTabBar<K extends string>({
     };
     place(placed.current);
     placed.current = true;
-    const ro = new ResizeObserver(() => place(false));
+    let lastWidth=bar.current?.clientWidth;
+    const ro = new ResizeObserver(() => {if(lastWidth!==bar.current?.clientWidth){lastWidth=bar.current?.clientWidth;place(false)}});
     if (bar.current) ro.observe(bar.current);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, items, left, right, reduced]);
+  }, [active, items.length, left, right, reduced]);
 
   /** The tab whose middle is nearest to a point along the bar. */
   const tabAt = (x: number): K => {
@@ -183,9 +187,14 @@ export function GlassTabBar<K extends string>({
         className={cx("vx-tabbar pointer-events-auto relative flex w-full touch-none select-none items-center rounded-full px-1", reduced && "vx-tabbar-still")}
         data-testid={testId}
         data-active={active}
+        data-pressed={pressed||undefined}
         data-compact={compact || undefined}
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          if (!e.isPrimary || e.button !== 0) return;
+          press(true);
+          selected.current=active;
+          const target=(e.target as Element).closest("button") ?? e.currentTarget;
+          try {target.setPointerCapture(e.pointerId)}catch{}
           swiped.current = false;
           swipe.current = { id: e.pointerId, x: e.clientX, l: left.get(), r: right.get(), moving: false };
         }}
@@ -202,42 +211,31 @@ export function GlassTabBar<K extends string>({
               /* synthetic pointer */
             }
           }
-          const w = s.r - s.l;
-          const max = (bar.current?.clientWidth ?? 0) - w - 4;
-          const l = Math.max(4, Math.min(max, s.l + dx));
-          left.stop();
-          right.stop();
-          left.set(l);
-          right.set(l + w);
+          const nav=e.currentTarget, rect=nav.getBoundingClientRect();
+          const x=(e.clientX-rect.left)*nav.clientWidth/rect.width;
+          const w=(nav.clientWidth-8)/items.length-6;
+          const l=Math.max(4,Math.min(nav.clientWidth-w-4,x-w/2));
+          left.jump(l);right.jump(l+w);
+          const next=tabAt(x);
+          if(next!==selected.current){selected.current=next;onSelect(next)}
         }}
         onPointerUp={(e) => {
-          const s = swipe.current;
-          swipe.current = null;
-          if (!s?.moving || s.id !== e.pointerId) return;
-          swiped.current = true;
-          const next = tabAt((left.get() + right.get()) / 2);
-          if (next !== active) onSelect(next);
-          // Back to the same tab: the capsule settles where it belongs.
-          else settle();
+          if(swipe.current?.id!==e.pointerId)return;
+          press(false);
+          const moving=swipe.current.moving;
+          swipe.current=null;
+          if(moving){swiped.current=true;settle()}
         }}
         onPointerCancel={() => {
-          const s = swipe.current;
-          swipe.current = null;
-          if (s?.moving) settle();
+          press(false);swipe.current=null;settle()
         }}
         onLostPointerCapture={(e) => {
-          // A3: on touch screens the pressed tab button holds the pointer first (implicit capture); its
-          // "lost capture" when the bar takes the pointer over bubbles up here and must not end the swipe.
-          if (e.target !== e.currentTarget) return;
-          // Someone else took the drag over mid-swipe: never leave the capsule where the finger was.
-          const s = swipe.current;
-          if (!s?.moving) return;
-          swipe.current = null;
-          settle();
+          if(swipe.current?.id!==e.pointerId || e.currentTarget.hasPointerCapture(e.pointerId))return;
+          press(false);swipe.current=null;settle()
         }}
         onClickCapture={(e) => {
           // The click at the end of a swipe is not a tap.
-          if (swiped.current) {
+          if (swiped.current && e.detail!==0) {
             swiped.current = false;
             e.stopPropagation();
             e.preventDefault();

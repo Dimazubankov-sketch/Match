@@ -3,9 +3,9 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform, type M
 import { cx } from "@/lib/cx";
 import { useT } from "@/lib/i18n";
 
-const SPRING = { type: "spring", stiffness: 420, damping: 44 } as const;
+const SPRING = { type: "spring", stiffness: 390, damping: 39 } as const;
 /** Share of its width the menu travels behind the screen (it slides out from under it). */
-const PARALLAX = 0.32;
+const PARALLAX = 0.23;
 
 /**
  * Step 2.9 — the VOIDEX side drawer (one behaviour for every app).
@@ -43,23 +43,23 @@ export function PushDrawer({
   const progress = external ?? own;
   const reduced = useReducedMotion();
   const root = useRef<HTMLDivElement>(null);
-  const w = useRef(width);
+  const w = useMotionValue(width);
   // The menu never covers more than 84% of a narrow window.
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const measure = () => (w.current = Math.min(width, el.clientWidth * 0.84));
+    const measure = () => (w.set(Math.min(width, el.clientWidth * 0.84)));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [width]);
 
-  const fgX = useTransform(progress, (p) => p * w.current);
-  const menuX = useTransform(progress, (p) => (p - 1) * w.current * PARALLAX);
+  const fgX = useTransform(() => progress.get() * w.get());
+  const menuX = useTransform(() => (progress.get() - 1) * w.get() * PARALLAX);
   const radius = useTransform(progress, [0, 0.15, 1], [0, 18, 30]);
   const shadow = useTransform(progress, (p) => `-${Math.round(14 * p)}px 0 ${Math.round(40 * p)}px rgba(20, 16, 60, ${(0.14 * p).toFixed(3)})`);
-  const menuWidth = useTransform(progress, () => w.current);
+  const menuWidth = w;
   const menuVisibility = useTransform(progress, (p) => (p <= 0.001 ? "hidden" : "visible"));
   const contentOpacity = useTransform(progress, [0, 1], [1, 0.5]);
 
@@ -82,50 +82,6 @@ export function PushDrawer({
     return () => window.removeEventListener("keydown", key);
   }, [open, onClose]);
 
-  // Swipe left on the screen (or on the menu) closes; the drawer follows the finger.
-  const drag = useRef<{ id: number; x: number; y: number; t: number; on: boolean } | null>(null);
-  const down = (e: React.PointerEvent) => {
-    if (!open || e.button !== 0) return;
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false };
-  };
-  const move = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
-    if (!d.on) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-        drag.current = null;
-        return;
-      }
-      if (dx > -8) return;
-      d.on = true;
-      // Step 2.11: the finger takes over from whatever animation is running (no tug of war).
-      progress.stop();
-      try {
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      } catch {
-        /* the pointer is gone already */
-      }
-    }
-    progress.set(Math.max(0, Math.min(1, 1 + dx / w.current)));
-  };
-  const up = (e: React.PointerEvent) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d || d.id !== e.pointerId || !d.on) return;
-    const v = (e.clientX - d.x) / Math.max(1, performance.now() - d.t);
-    if (progress.get() < 0.65 || v < -0.5) {
-      onClose();
-      // Already closing by state (a tap raced the swipe): still settle.
-      if (!open) void animate(progress, 0, SPRING);
-    } else void animate(progress, 1, SPRING);
-  };
-  const cancel = () => {
-    if (drag.current?.on) void animate(progress, open ? 1 : 0, SPRING);
-    drag.current = null;
-  };
-
   return (
     <div ref={root} className={cx("relative flex min-h-0 min-w-0 flex-1 overflow-hidden", className)} data-testid={testId} data-open={open || undefined}>
       <motion.aside
@@ -134,16 +90,12 @@ export function PushDrawer({
         style={{ x: menuX, width: menuWidth, visibility: menuVisibility }}
         aria-hidden={!open}
         inert={!open}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={cancel}
         data-testid={`${testId}-menu`}
       >
         {menu}
       </motion.aside>
       <motion.div
-        className="vx-app-bg relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        className="vx-app-bg relative isolate z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         style={{ x: fgX, borderTopLeftRadius: radius, borderBottomLeftRadius: radius, boxShadow: shadow }}
         data-testid={`${testId}-screen`}
       >
@@ -159,10 +111,6 @@ export function PushDrawer({
             className="absolute inset-0 z-[70] cursor-default touch-none bg-transparent"
             aria-label={t("common.close")}
             onClick={onClose}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={cancel}
             data-testid={`${testId}-catcher`}
           />
         )}

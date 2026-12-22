@@ -22,7 +22,7 @@ const ENGAGE_PX = 12;
  */
 export function useEdgeSwipe(
   root: RefObject<HTMLElement | null>,
-  opts: { enabled: boolean; onOpen: () => void; progress: MotionValue<number>; width: number },
+  opts: { enabled: boolean; open: boolean; setOpen: (open:boolean) => void; progress: MotionValue<number>; width: number },
 ) {
   const o = useRef(opts);
   o.current = opts;
@@ -31,11 +31,21 @@ export function useEdgeSwipe(
     if (!el) return;
     let active: { id: number; x: number; y: number; t: number; engaged: boolean } | null = null;
     let swallow = false;
+    let start = 0, lastX = 0, lastTime = 0, velocity = 0;
+    const settle = (open:boolean) => {
+      const opts = o.current;
+      opts.progress.stop();
+      if (opts.open !== open) opts.setOpen(open);
+      else void animate(opts.progress, open ? 1 : 0, {type:"spring", stiffness:390,damping:39});
+    };
 
     const down = (e: PointerEvent) => {
-      if (!o.current.enabled || e.button !== 0 || inTopEdge(e.clientY)) return;
+      if (!e.isPrimary || e.button !== 0) return;
+      swallow = false;
+      if (!o.current.enabled || inTopEdge(e.clientY)) return;
       // Step 2.9: players (voice waveform, circle ring, carousels) own the drags that start on them.
       if (ownedByChild(e.target) || inSideScroller(e.target, el) || (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable=true]")) return;
+      lastX=e.clientX;lastTime=performance.now();velocity=0;
       active = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), engaged: false };
     };
     const move = (e: PointerEvent) => {
@@ -43,11 +53,12 @@ export function useEdgeSwipe(
       const dx = e.clientX - active.x;
       const dy = e.clientY - active.y;
       if (!active.engaged) {
-        if (Math.abs(dy) > ENGAGE_PX && Math.abs(dy) > dx) {
+        if (Math.abs(dy) > ENGAGE_PX && Math.abs(dy) > Math.abs(dx)) {
           active = null; // vertical: the page scrolls
           return;
         }
-        if (dx < ENGAGE_PX || dx < Math.abs(dy) * 1.3) return;
+        if (Math.abs(dx) < ENGAGE_PX || Math.abs(dx) < Math.abs(dy)*1.15) return;
+        if ((o.current.open ? dx>0 : dx<0) && !o.current.progress.isAnimating()) {active=null;return;}
         // Something is being dragged by hand (a pinned chat lifted to reorder): not the menu.
         if (el.querySelector("[data-lifted]")) {
           active = null;
@@ -56,10 +67,15 @@ export function useEdgeSwipe(
         active.engaged = true;
         // Step 2.11: a close animation still running (swipe-open right after a close) yields to the finger.
         o.current.progress.stop();
+        start = o.current.progress.get();
+        try { el.setPointerCapture(e.pointerId); } catch {}
       }
+      const time=performance.now();
+      if(time>lastTime)velocity=0.4*velocity+0.6*(e.clientX-lastX)/(time-lastTime);
+      lastX=e.clientX;lastTime=time;
       const p = o.current.progress;
       // The drawer is never wider than 84 % of the app (see PushDrawer).
-      p.set(Math.max(0, Math.min(1, dx / Math.min(o.current.width, el.clientWidth * 0.84))));
+      p.set(Math.max(0, Math.min(1, start + dx / Math.min(o.current.width, el.clientWidth * 0.84))));
     };
     const up = (e: PointerEvent) => {
       if (!active || e.pointerId !== active.id) return;
@@ -67,10 +83,8 @@ export function useEdgeSwipe(
       active = null;
       if (!a.engaged) return;
       swallow = true;
-      window.setTimeout(() => (swallow = false), 350);
-      const v = (e.clientX - a.x) / Math.max(1, performance.now() - a.t);
-      if (o.current.progress.get() > 0.35 || v > 0.6) o.current.onOpen();
-      else void animate(o.current.progress, 0, { duration: 0.2 });
+      const v=performance.now()-lastTime>90?0:velocity;
+      settle(e.type==="pointercancel" ? o.current.open : Math.abs(v)>0.48 ? v>0 : o.current.progress.get()>0.5);
     };
     const touchMove = (e: TouchEvent) => {
       if (active?.engaged && e.cancelable) e.preventDefault();

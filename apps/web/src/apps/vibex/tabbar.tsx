@@ -22,7 +22,7 @@ export function VibexTabBar<K extends string>({ items, active, onSelect }: { ite
   const t = useT();
   return (
     <GlassTabBar
-      ariaLabel="Vibex"
+      ariaLabel="Match"
       testId="vibex-tabbar"
       wrapTestId="vibex-tabbar-wrap"
       active={active}

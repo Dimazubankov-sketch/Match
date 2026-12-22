@@ -44,6 +44,7 @@ export const VoidexSearchField = forwardRef<HTMLInputElement, VoidexSearchFieldP
   return (
     <label className={cx("vx-search", `vx-search-${size}`, className)} data-appearance={appearance} data-testid={testId ? `${testId}-field` : undefined}>
       {icon ?? <RiSearchLine aria-hidden />}
+      <span className="match-hint" aria-hidden><RiSearchLine />{placeholder}</span>
       <input
         ref={input}
         type="search"

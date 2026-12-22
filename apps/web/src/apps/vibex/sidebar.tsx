@@ -1,5 +1,4 @@
 import { useState, type ComponentType } from "react";
-import { motionValue } from "motion/react";
 import {
   RiChat3Line,
   RiHeart3Line,
@@ -176,6 +175,3 @@ function BrandRow({ drag, className, children }: { drag: boolean; className: str
     </div>
   );
 }
-
-/** Drawer position shared with the left-edge swipe: 0 closed … 1 open (the system PushDrawer, Step 2.9). */
-export const drawerProgress = motionValue(0);

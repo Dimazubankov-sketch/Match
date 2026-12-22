@@ -238,7 +238,8 @@ function ChatSearch({ chat, onPick }: { chat: VibexChatDto; onPick: (id: string)
   const more = useLoadMore(res.hasNextPage && !res.isFetchingNextPage, () => void res.fetchNextPage());
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <label className="m-3 flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface-secondary px-3">
+      <label className="vx-search vx-search-md m-3 shrink-0">
+        <span className="match-hint" aria-hidden><RiSearchLine />{t("vibex.info.searchPlaceholder")}</span>
         <RiSearchLine className="size-[18px] text-text-tertiary" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("vibex.info.searchPlaceholder")} className="min-w-0 flex-1 bg-transparent text-[15px] outline-none" data-testid="chat-search-input" />
       </label>

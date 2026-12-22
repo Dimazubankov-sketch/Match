@@ -22,7 +22,7 @@ export function ChatHeader({ chat, onBack, onInfo, onProfile, floating }: { chat
   const unread = (useChats().data ?? []).reduce((n, c) => (c.id === chat.id || c.muted ? n : n + (c.unread ?? 0)), 0);
   return (
     <WindowHeader
-      className={cx("h-[52px] gap-1.5 px-2", floating && "[&_button]:pointer-events-auto")}
+      className={cx("match-chat-header h-[52px] gap-1.5 px-2", floating && "[&_button]:pointer-events-auto")}
       right={
         <button
           type="button"

@@ -37,7 +37,7 @@ import { VibexSettingsScreen } from "./settings";
 import { useEdgeSwipe } from "@/ui/edge-swipe";
 import { mayStart } from "@/os/gesture-priority";
 import { ShareSheet } from "./share-sheet";
-import { DRAWER_WIDTH, SidebarPanel, drawerProgress } from "./sidebar";
+import { DRAWER_WIDTH, SidebarPanel } from "./sidebar";
 import { PushDrawer } from "@/ui/push-drawer";
 import { VibexAuthScreen } from "./auth-screen";
 import { PROFILES_KEY, useVibexProfiles, useVibexSession, vibexAuth } from "./vibex-session";
@@ -445,13 +445,14 @@ function MobileVibex() {
   const chatId = useVibex((s) => s.chatId);
   const chatEditing = useVibex((s) => s.chatEditing && s.section === "chats");
   const drawer = useVibex((s) => s.drawer);
+  const drawerProgress = useMotionValue(0);
   const setDrawer = useVibex((s) => s.setDrawer);
   const unread = (useChats().data ?? []).reduce((n, c) => n + c.unread, 0);
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const feedTop = useHideOnScroll(scroller, 60, section === "feed" && !chatId && stack.length === 0);
   // A swipe to the right from anywhere opens the side menu (only on the main screens, not over a chat / page).
-  useEdgeSwipe(root, { enabled: !drawer && !chatId && stack.length === 0, onOpen: () => setDrawer(true), progress: drawerProgress, width: DRAWER_WIDTH });
+  useEdgeSwipe(root, { enabled: !chatId && stack.length === 0, open: drawer, setOpen: setDrawer, progress: drawerProgress, width: DRAWER_WIDTH });
 
   // Step 2.9: a new post is the floating "+" (feed and profile), like the pencil in «Чаты».
   // Step 2.10: Главная | Поиск | Уведомления | Чаты | Профиль.
@@ -490,8 +491,8 @@ function MobileVibex() {
             <Column>{section === "feed" ? <Feed switcher={false} /> : <SectionBody section={section} />}</Column>
         </div>
       )}
-      {section === "chats" && !chatEditing && <NewChatFab className="right-4" style={{ bottom: 80 }} />}
-      {(section === "feed" || section === "me") && <NewPostFab className="right-4 bottom-[84px]" />}
+      {section === "chats" && !chatEditing && <NewChatFab className="right-4" style={{ bottom: "calc(72px + var(--match-bottom))" }} />}
+      {(section === "feed" || section === "me") && <NewPostFab className="right-4 bottom-[calc(72px+var(--match-bottom))]" />}
 
         {/* Step 2.13: the floating tab bar of the reference video (one capsule gliding between the tabs). The window
           frame already keeps the home-indicator area below the app; the content scrolls under the bar. */}

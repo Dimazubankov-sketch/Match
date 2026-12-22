@@ -1048,7 +1048,7 @@ function MessageComposer({
   const empty = !text.trim() && !files.length && !pending.length;
 
   return (
-    <div className="shrink-0 px-2.5 pb-2 pt-1.5 sm:px-4">
+    <div className="match-composer shrink-0 px-2.5 pb-2 pt-1.5 sm:px-4">
       <AnimatePresence initial={false}>
         {attachments.length > 0 && (
           <motion.div className="mb-2 flex flex-col gap-2" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} data-testid="composer-files">
