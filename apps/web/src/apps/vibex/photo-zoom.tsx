@@ -10,6 +10,7 @@ export function PhotoZoom({src,go}:{src:string;go:(d:number)=>void}){
  const pointers=useRef(new Map<number,Point>()).current
  const [pos,render]=useState(origin),current=useRef(origin)
  const start=useRef({center:origin as Point,d:1,pos:origin,multi:false})
+ const [smooth,animate]=useState(false)
  const tap=useRef({x:0,y:0,time:0})
  const point=(e:PointerEvent<HTMLImageElement>)=>{
   const r=e.currentTarget.parentElement!.getBoundingClientRect()
@@ -20,7 +21,7 @@ export function PhotoZoom({src,go}:{src:string;go:(d:number)=>void}){
   if(a)start.current={center:center(a,b),d:distance(a,b),pos:current.current,multi}
  }
  function move(img:HTMLImageElement,from:Point,to:Point,base:typeof origin,scale:number){
-  const k=Math.max(1,Math.min(scale,6)),ratio=k/base.k
+  const k=scale>5?5+.65*(1-Math.exp(-(scale-5)/2)):Math.max(1,scale),ratio=k/base.k
   const w=img.clientWidth,h=img.clientHeight,fit=Math.min(w/img.naturalWidth,h/img.naturalHeight)
   const x=clamp(to.x-(from.x-base.x)*ratio,Math.max(0,(img.naturalWidth*fit*k-w)/2))
   const y=clamp(to.y-(from.y-base.y)*ratio,Math.max(0,(img.naturalHeight*fit*k-h)/2))
@@ -28,6 +29,11 @@ export function PhotoZoom({src,go}:{src:string;go:(d:number)=>void}){
  }
  function end(e:PointerEvent<HTMLImageElement>){
   if(!pointers.delete(e.pointerId))return
+  if(current.current.k>5){
+   animate(true)
+   const anchor=start.current.center
+   move(e.currentTarget,anchor,anchor,current.current,5)
+  }
   if(pointers.size)return begin(true)
   const s=start.current,p=point(e)
   if(s.multi||e.type==="pointercancel"){tap.current.time=0;return}
@@ -36,15 +42,16 @@ export function PhotoZoom({src,go}:{src:string;go:(d:number)=>void}){
   if(distance(p,s.center)>10)return
   const time=Date.now()
   if(time-tap.current.time<330&&distance(tap.current,p)<32){
+   animate(true)
    move(e.currentTarget,p,p,current.current,current.current.k>1?1:2.5)
    tap.current.time=0
   }else tap.current={...p,time}
  }
- return <img src={src} alt="" draggable={false} style={{touchAction:"none",transform:"translate3d("+pos.x+"px,"+pos.y+"px,0) scale("+pos.k+")",cursor:pos.k>1?"grab":"zoom-in",userSelect:"none",position:"relative",zIndex:1}}
-  onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e));begin(pointers.size>1)}}
+ return <img src={src} alt="" draggable={false} className="size-full object-contain" style={{transition:smooth&&!matchMedia("(prefers-reduced-motion: reduce)").matches?"transform 340ms cubic-bezier(.2,.78,.25,1)":"none",touchAction:"none",transform:"translate3d("+pos.x+"px,"+pos.y+"px,0) scale("+pos.k+")",cursor:pos.k>1?"grab":"zoom-in",userSelect:"none",position:"relative",zIndex:1}}
+  onPointerDown={e=>{animate(false);e.currentTarget.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e));begin(pointers.size>1)}}
   onPointerMove={e=>{
    if(!pointers.has(e.pointerId))return
-   pointers.set(e.pointerId,point(e))
+   animate(false);pointers.set(e.pointerId,point(e))
    const [a,b]=[...pointers.values()],s=start.current
    if(a)move(e.currentTarget,s.center,center(a,b),s.pos,s.pos.k*distance(a,b)/s.d)
   }} onPointerUp={end} onPointerCancel={end}/>

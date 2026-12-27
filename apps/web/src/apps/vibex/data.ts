@@ -527,7 +527,7 @@ export function usePostAction() {
 
 export function useCreatePost() {
   return useMutation({
-    mutationFn: (v: { poll?:import("@voidex/shared").PollDraft|null; publishAt?:number|null; text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
+    mutationFn: (v: { poll?:import("@voidex/shared").PollDraft|null; ai?:boolean; paid?:boolean; publishAt?:number|null; text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vk.feed });
       void queryClient.invalidateQueries({ queryKey: vk.posts });

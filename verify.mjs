@@ -33,6 +33,11 @@ await import('./test.mjs')
  assert.equal((await a.run(g+"/manage",{action:"addMany",ids:[c.id,c.id]})).group.members.length,3)
  const d=await a.run("chats/direct",{userId:b.id})
  await a.run("chats/"+d.id+"/messages",{text,poll},403)
+ await a.run("chats/"+d.id+"/messages",{text:"Контакт"})
+ await a.run("chats/"+d.id+"/clear",{scope:"all"})
+ assert.ok((await a.run("contacts")).some(x=>x.id===b.id))
+ assert.ok((await b.run("contacts")).some(x=>x.id===a.id))
+ assert.equal((await a.run("profile",{bio:"я".repeat(220)},200,"PATCH")).bio.length,180)
  const msg=await a.run(g+"/messages",{text,poll})
  const vote=g+"/vote/"+msg.id
  assert.deepEqual((await b.run(vote,{choice:0})).counts,[1,0])
@@ -45,12 +50,13 @@ await import('./test.mjs')
  await a.run("posts",{text,poll:{...poll,minutes:10081}},400)
  await a.run("posts",{text,publishAt:Date.now()-1},400)
  const publishAt=Date.now()+60000
- const post=await a.run("posts",{text,poll:{...poll,minutes:1},publishAt})
+ const post=await a.run("posts",{text,paid:true,ai:true,poll:{...poll,minutes:1},publishAt})
  const path="posts/"+post.id
  await b.run(path,undefined,404)
  const clock=Date.now
  try{
   Date.now=()=>publishAt+1
+  assert.ok((await b.run(path)).paid&&(await b.run(path)).ai)
   assert.equal((await b.run(path)).poll.endsAt,publishAt+60000)
   assert.equal((await b.run(path+"/vote",{choice:1})).choice,1)
   Date.now=()=>publishAt+60001

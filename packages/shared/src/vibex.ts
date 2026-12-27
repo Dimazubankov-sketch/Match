@@ -23,7 +23,7 @@ export const VIBEX_CIRCLE_TYPES = ["video/webm", "video/mp4"];
 /** Voice messages and video circles: at most this long. */
 export const VIBEX_VOICE_MAX_MS = 5 * 60 * 1000;
 export const VIBEX_CIRCLE_MAX_MS = 60 * 1000;
-export const VIBEX_BIO_MAX = 240;
+export const VIBEX_BIO_MAX = 180;
 export const VIBEX_WEBSITE_MAX = 120;
 export const VIBEX_CITY_MAX = 60;
 export const VIBEX_COVER_MAX_BYTES = 8 * 1024 * 1024;
@@ -76,6 +76,7 @@ export type PollDraft = {minutes:number; options:{label:string;photo?:VibexFileD
 export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];choice:number|null}
 
 export interface VibexPostDto {
+  paid?:boolean; ai?:boolean;
   poll?: PollResult;
   id: string;
   kind: "post" | "repost";

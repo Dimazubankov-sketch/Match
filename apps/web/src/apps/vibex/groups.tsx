@@ -1,3 +1,4 @@
+import {useQuery as useContactQuery} from "@tanstack/react-query"
 import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RiArrowLeftLine, RiCameraLine, RiCheckLine, RiCloseLine, RiGroupLine, RiLogoutBoxRLine, RiPencilLine } from "@remixicon/react";
@@ -406,13 +407,17 @@ export function GroupInfoSheet({ chat, open, onClose }: { chat: VibexChatDto; op
 }
 
 function Candidates({query,skip,picked,toggle}:{query:string;skip:VibexPersonDto[];picked:string[];toggle:(id:string)=>void}){
- const chats=useChats(),people=usePeople(query)
+ const term=query.trim().replace(/^@/,"").toLocaleLowerCase()
+ const chats=useContactQuery({queryKey:["vibex","contacts"],queryFn:()=>api.get<VibexPersonDto[]>("/api/vibex/contacts"),refetchOnMount:"always"})
+ const people=usePeople(term)
  const contacts=new Map<string,VibexPersonDto>()
- for(const c of chats.data||[])if(c.peer&&c.lastMessage)contacts.set(c.peer.id,c.peer)
- if(query.trim())for(const p of people.data||[])if(!contacts.has(p.id))contacts.set(p.id,p)
- const list=[...contacts.values()].filter(p=>!skip.some(x=>x.id===p.id)&&(p.name+" "+p.address).toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name,"ru"))
+ for(const p of chats.data||[])contacts.set(p.id,p)
+ if(term)for(const p of people.data||[])contacts.set(p.id,p)
+ const list=[...contacts.values()].filter(p=>!skip.some(x=>x.id===p.id)&&
+  (p.name+" "+p.handle+" "+p.address).toLocaleLowerCase().includes(term)).sort((a,b)=>a.name.localeCompare(b.name,"ru"))
  const letter=(p:VibexPersonDto)=>p.name[0]?.toUpperCase()||"#"
  return <div className="gp-contacts">
+  {chats.isError&&<button className="p-3 text-primary" onClick={()=>chats.refetch()}>Повторить загрузку контактов</button>}
   {!list.length&&(chats.isPending||query&&people.isFetching?<Spinner/>:<p className="p-4 text-text-secondary">{query?"Никого не нашли":"Нет новых контактов. Найдите человека по имени или @нику."}</p>)}
   {list.map((p,i)=><div key={p.id}>
    {(!i||letter(list[i-1]!)!==letter(p))&&<small id={"people-"+letter(p)} className="pl-3 text-text-secondary">{letter(p)}</small>}

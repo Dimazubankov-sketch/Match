@@ -1,3 +1,4 @@
+import {Wheel} from "./wheel"
 import {useState,useRef,useEffect} from "react"
 import {RiImageLine,RiAddLine,RiCloseLine,RiArrowDownSLine,RiCheckLine} from "@remixicon/react"
 import type {VibexFileDto,PollDraft,PollResult} from "@voidex/shared"
@@ -31,15 +32,21 @@ export function PollEditor({value,set}:{value:PollDraft,set:React.Dispatch<React
   <div className="grid gap-3 p-3">{options.map((o,i)=><div key={i} className="flex items-center gap-2">
    {o.photo?<button aria-label="Убрать фото" className="size-11 shrink-0" onClick={()=>patch(i,{photo:undefined})}><Photo file={o.photo}/></button>:
     <label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-surface-secondary">{o.busy?"…":<RiImageLine size={21}/>}<input aria-label={"Фото "+(i+1)} type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif" disabled={locked} onChange={e=>{const file=e.target.files?.[0];if(file)void photo(i,file);e.target.value=""}}/></label>}
-   <input className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-transparent px-3 text-base" placeholder={"Вариант "+(i+1)} value={o.label} maxLength={100} onChange={e=>patch(i,{label:e.target.value})}/>
+   <textarea rows={1} className="mx-poll-field min-h-11 max-h-32 py-2 min-w-0 flex-1 rounded-xl border border-border bg-transparent px-3 text-base" placeholder={"Вариант "+(i+1)} value={o.label} maxLength={100} onChange={e=>{const el=e.currentTarget;el.style.height="auto";el.style.height=el.scrollHeight+2+"px";patch(i,{label:el.value})}}/>
    {i===options.length-1&&options.length<10?<button aria-label="Добавить вариант" className="text-primary" disabled={locked} onClick={()=>set({...value,options:[...options,{label:""}]})}><RiAddLine/></button>:
     <button aria-label={options.length===2?"Убрать опрос":"Удалить вариант"} disabled={locked} onClick={()=>set(options.length===2?null:{...value,options:options.filter((_,j)=>j!==i)})}><RiCloseLine/></button>}
   </div>)}</div>
-  <button className="flex w-full items-center gap-1 border-t border-border p-3 text-sm" onClick={()=>expand(!expanded)} aria-expanded={expanded}><b className="mr-auto">Длительность опроса</b>{parts[0]} д {parts[1]} ч {parts[2]} мин<RiArrowDownSLine size={18} className={expanded?"rotate-180":""}/></button>
-  {expanded&&<div className="flex justify-evenly pb-4">{["дн","ч","мин"].map((unit,i)=><select key={unit} aria-label={unit} className="rounded-xl bg-surface-secondary p-2 text-base" value={parts[i]} disabled={i>0&&parts[0]===7} onChange={e=>{
-    const next=[...parts];next[i]=Number(e.target.value)
-    set({...value,minutes:Math.min(10080,next[0]!*1440+next[1]!*60+next[2]!)})
-   }}>{Array.from({length:[8,24,60][i]!},(_,n)=><option key={n} value={n}>{n} {unit}</option>)}</select>)}</div>}
+  <button className="flex w-full items-center gap-1 border-t border-border p-3 text-sm" onClick={()=>expand(!expanded)} aria-expanded={expanded}><b className="mr-auto">Длительность опроса</b>{[parts[0]?parts[0]+" "+(parts[0]===1?"день":parts[0]!<5?"дня":"дней"):"",parts[1]?parts[1]+" ч":"",parts[2]||!minutes?parts[2]+" мин":""].filter(Boolean).join(" ")}<RiArrowDownSLine size={18} className={expanded?"rotate-180":""}/></button>
+  {expanded&&<div className="mx-rollers mx-duration" data-gesture-owner="picker">
+   {["дн","ч","мин"].map((unit,i)=><Wheel key={unit} label={["Дни","Часы","Минуты"][i]!} unit={" "+unit} count={i&&parts[0]===7?1:[8,24,60][i]!} value={parts[i]!} change={n=>{
+    set(old=>{
+     if(!old)return null
+     const m=old.minutes,t=[Math.floor(m/1440),Math.floor(m/60)%24,m%60]
+     t[i]=n
+     return {...old,minutes:Math.min(10080,t[0]!*1440+t[1]!*60+t[2]!)}
+    })
+   }}/>)}
+  </div>}
   {!minutes&&<p className="pb-3 text-center text-sm text-danger">Минимум 1 минута</p>}
  </div>
 }
@@ -48,7 +55,7 @@ export function ChatPoll({close,send}:{close:()=>void,send:(text:string,p:PollDr
  const [text,change]=useState(""),[value,set]=useState<PollDraft|null>(newPoll),[busy,wait]=useState(false)
  useEffect(()=>{if(!value)close()},[value])
  return <Sheet open onClose={close} title="Опрос" width={480}>
-  <input autoFocus value={text} onChange={e=>change(e.target.value)} placeholder="Задать вопрос…" maxLength={500} className="w-full bg-transparent py-3 text-lg"/>
+  <textarea rows={2} autoFocus value={text} onChange={e=>change(e.target.value)} placeholder="Задать вопрос…" maxLength={500} className="mx-poll-field w-full bg-transparent py-3 text-lg"/>
   {value&&<PollEditor value={value} set={set}/>}
   <button className="w-full rounded-full bg-primary py-3 font-semibold text-white disabled:opacity-40" disabled={busy||!text.trim()||!value||!ready(value)} onClick={async()=>{
    if(!value)return
@@ -87,7 +94,7 @@ export function Poll({poll,url,chat=false}:{poll:PollResult,url:string,chat?:boo
      onContextMenu={()=>{if(chosen===i)open(true)}} onClick={()=>{if(chosen===i)open(true);else if(!results)pick(pending===i?null:i)}}>
      {results&&<span className="absolute inset-y-0 left-0 bg-primary/15 transition-all" style={{width:percent+"%"}}/>}
      <span className={"relative grid size-5 shrink-0 place-items-center rounded-md border border-border "+(selected?"bg-primary text-white":"")}>{selected&&<RiCheckLine size={15}/>}</span>
-     <span className="relative flex-1 break-words [overflow-wrap:anywhere]">{o.label}</span>{results&&<b className="relative">{percent}%</b>}
+     <span className="relative flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{o.label}</span>{results&&<b className="relative">{percent}%</b>}
     </button>
     {o.photo&&<button className="size-11 shrink-0" onClick={()=>view(photos.indexOf(o.photo!))}><Photo file={o.photo}/></button>}
    </div>

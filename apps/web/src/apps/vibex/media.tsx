@@ -477,11 +477,13 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={() => onIndex(null)}
+          onClick={e=>{e.stopPropagation();onIndex(null)}}
           role="dialog"
           aria-modal="true"
           aria-label={t("vibex.media.viewer")}
-          data-testid="vibex-lightbox" data-gesture-owner="viewer" data-album={!!actions||undefined}
+          onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
+          onContextMenu={e=>{e.preventDefault();e.stopPropagation()}} onDoubleClick={e=>e.stopPropagation()}
+          data-testid="vibex-lightbox" data-gesture-owner="viewer" data-zoomable={file.kind==="image"||undefined} data-album={!!actions||undefined}
           data-index={index}
         >
           {actions&&file.kind==="image"&&src&&<img src={src} alt="" className="absolute size-full scale-125 object-cover opacity-40 blur-3xl"/>}
@@ -490,7 +492,7 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
             className="flex max-h-[88dvh] max-w-[94vw] touch-pan-y items-center justify-center"
             initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            drag={files.length > 1 && !(actions&&file.kind==="image") ? "x" : false}
+            drag={files.length > 1 && file.kind!=="image" ? "x" : false}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.6}
             onDragEnd={(_, info) => {
@@ -505,7 +507,7 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
             ) : file.kind === "video" ? (
               <video src={src} className="max-h-[88dvh] max-w-[94vw] rounded-xl shadow-window" controls playsInline autoPlay={autoplay} data-testid="vibex-lightbox-video" />
             ) : (
-              actions?<PhotoZoom key={file.id} src={src} go={go}/>:<img src={src} alt="" className="pointer-events-none max-h-[88dvh] max-w-[94vw] rounded-xl object-contain shadow-window" draggable={false} />
+              <PhotoZoom key={file.id} src={src} go={go}/>
             )}
           </motion.div>
           <div className="absolute right-3 top-[max(var(--safe-top),12px)] flex gap-2">

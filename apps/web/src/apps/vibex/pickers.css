@@ -1,0 +1,22 @@
+.mx-rollers{--step:34px;display:flex;position:relative;justify-content:center;margin:22px 0;isolation:isolate;font-variant-numeric:tabular-nums}
+.mx-rollers:before{content:"";position:absolute;inset:50% 2% auto;height:var(--step);transform:translateY(-50%);border-radius:40px;background:color-mix(in srgb,currentColor 6%,transparent);z-index:-1}
+.mx-wheel{height:calc(7 * var(--step));padding-block:calc(3 * var(--step));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scroll-snap-type:y mandatory;scrollbar-width:none;mask-image:linear-gradient(transparent,#0007 28%,#000 45% 55%,#0007 72%,transparent);user-select:none;min-width:0;width:24%;text-align:center}
+.mx-wheel::-webkit-scrollbar{display:none}
+.mx-wheel>div{height:var(--step);line-height:var(--step);scroll-snap-align:center;cursor:pointer;opacity:.6;font-size:18px;transition:opacity .12s,scale .12s;white-space:nowrap}
+.mx-wheel>[data-current]{opacity:1;scale:1.16}
+.mx-month .mx-wheel{width:46%}
+.mx-duration{--step:29px;margin:8px 0;border-top:1px solid var(--border);padding-block:4px}
+.mx-duration .mx-wheel{width:30%}
+.mx-duration .mx-wheel>div{font-size:15px}
+.mx-poll-field:focus,.mx-poll-field:focus-visible,textarea[data-testid=composer-text]:focus{outline:none!important;box-shadow:none!important}
+.mx-poll-field{white-space:pre-wrap;resize:none;overflow-wrap:anywhere;caret-color:var(--primary)}
+.mx-picker{border-top:1px solid var(--border);padding-top:16px;margin-top:6px}
+.mx-picker .mx-confirm{background:var(--text);color:var(--surface);width:100%;border-radius:40px;font-weight:600;padding:13px;margin-top:16px}
+.mx-confirm:disabled{opacity:.35}
+[data-testid=post-composer] :has(> [data-testid=composer-publish]){flex-wrap:wrap;gap:3px;padding-inline:12px}
+[data-testid=post-composer] :has(> [data-testid=composer-publish])>button:not([data-testid=composer-publish]){width:34px;min-width:30px}
+[data-testid=post-composer] [data-testid=composer-publish]{padding-inline:12px}
+[data-testid=vibex-lightbox][data-zoomable]{overflow:hidden}
+[data-testid=vibex-lightbox][data-zoomable] [data-testid=vibex-lightbox-item]{isolation:isolate;position:relative;touch-action:none;width:100%;height:100%;max-width:100%;max-height:100%}
+[data-zoomable] [data-testid=vibex-lightbox-item]>img{width:100%;height:100%;object-fit:contain}
+@media(max-height:630px){.mx-rollers{--step:28px;margin:8px 0}}

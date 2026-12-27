@@ -1,4 +1,4 @@
-const shortBio=value=>String(value||'').replace(/\r\n?|[\u2028\u2029]/g,'\n').split('\n').slice(0,5).join('\n').slice(0,240)
+const shortBio=value=>String(value||'').replace(/\r\n?|[\u2028\u2029]/g,'\n').split('\n').slice(0,5).join('\n').slice(0,180).replace(/[\uD800-\uDBFF]$/,"")
 const uid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), page=items=>({items,next:null}), ok={ok:true}
 const defaults={"privacy":{"messages":"everyone","profile":"everyone","posts":"everyone","readReceipts":true,"blocked":[],"presence":"everyone"},"notifications":{"messages":true,"comments":true,"likes":true,"follows":true},"media":{"autoplay":true,"quality":"auto"},"chats":{"order":"mixed"},"feed":{"mode":"recommended"}}
 function user(firstName,handle='m'+uid().slice(0,8)){
@@ -52,6 +52,20 @@ function api(s,path,method,h,q,b,browser){
  }
  const me=sessions().find(x=>x.sessionId===h.get('x-vibex-session'))?.profileId||fail(403),u=find(me)
  const can=(x,k)=>x.id===me||(!x.settings.privacy.blocked.includes(me)&&!u.settings.privacy.blocked.includes(x.id)&&(x.settings.privacy[k]==='everyone'||x.settings.privacy[k]==='followers'&&u.following.includes(x.id)))
+ // Preserve contact IDs independently of message retention and visibility.
+ function remember(c){
+  if(c.kind!=='direct'||c.members.length!==2)return
+  for(const id of c.members){
+   const user=find(id),peer=c.members.find(x=>x!==id)
+   user.contacts??=[]
+   if(peer&&!user.contacts.includes(peer))user.contacts.push(peer)
+  }
+ }
+ if(area==='contacts'&&get){
+  const known=new Set(u.contacts||[])
+  for(const c of s.chats)if(c.kind==='direct'&&c.members.includes(me))for(const id of c.members)known.add(id)
+  return s.users.filter(x=>x.id!==me&&known.has(x.id)&&can(x,'messages')).map(person)
+ }
  const profile=x=>({person:person(x),me:x.id===me,bio:shortBio(x.bio),city:x.city,website:x.website,coverVersion:x.coverVersion,posts:s.posts.filter(p=>p.owner===x.id).length,followers:s.users.filter(a=>a.following.includes(x.id)).length,following:x.following.length,followed:u.following.includes(x.id),followsMe:x.following.includes(me),visible:can(x,'profile'),canMessage:can(x,'messages')})
  const notify=(owner,type,p)=>{if(owner!==me)s.activity.unshift({id:uid(),owner,type,actor:person(u),createdAt:now(),read:false,following:find(owner).following.includes(me),postId:p?.id||null,postText:p?.text||'',postMedia:null,chatId:null,chatTitle:null,storyId:null,commentId:null})}
  // Release on the first authenticated read after the selected time.
@@ -88,7 +102,7 @@ function api(s,path,method,h,q,b,browser){
   return results(poll)
  }
  const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts'))
- const dto=p=>({poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
+ const dto=p=>({ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
  const list=s.users.filter(x=>x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
  const files=ids=>(ids||[]).map(i=>s.files[i]).filter(Boolean)
  if(area==='me'||area==='activate')return {person:person(u),changeAfter:u.changeAfter,activated:true,settings:u.settings}
@@ -132,6 +146,7 @@ function api(s,path,method,h,q,b,browser){
  if(area==='comments'){for(const p of posts)p.comments=p.comments.filter(c=>c.id!==id||c.author.id!==me&&p.owner!==me);return ok}
  if(area==='posts'&&op!=='share'){
  if(!id&&add){const p=post(me,b.text||'',files([...(b.mediaIds||[]),...(b.fileIds||[])]));
+  p.ai=b.ai===true; p.paid=b.paid===true
   if(b.publishAt!=null){
    if(!Number.isSafeInteger(b.publishAt)||b.publishAt<=Date.now()||b.publishAt>8640000000000000)fail(400)
    p.createdAt=new Date(b.publishAt).toISOString()
@@ -174,7 +189,7 @@ function api(s,path,method,h,q,b,browser){
   m.poll=makePoll(v.poll,m.createdAt)
  }
  if(m.replyTo)m.replyTo={...m.replyTo,replyTo:null}
- c.messages.unshift(m);return msg(m)
+ remember(c);c.messages.unshift(m);return msg(m)
  }
  if(area==='posts'&&op==='share'){const p=posts.find(x=>x.id===id)||fail();for(const i of b.userIds)send(direct(i),{...b,sharedPost:dto(p)});p.shares+=b.userIds.length;return ok}
  if(area==='groups'&&!id)return chat(create(b.memberIds,b.title))
@@ -233,7 +248,7 @@ function api(s,path,method,h,q,b,browser){
  if(op==='media'||op==='search')return page(c.messages.filter(m=>op==='media'?m.files.length:matches(m.text)).map(msg))
  if(op==='read')c.read[me]=now()
  if(op==='clear')c.messages=[]
- if(op==='delete'||op==='leave'){c.members=c.members.filter(i=>i!==me);return ok}
+ if(op==='delete'||op==='leave'){remember(c);c.members=c.members.filter(i=>i!==me);return ok}
  if(op==='pins'){if(del)c.starred=c.starred.filter(x=>x.id!==more);else {const m=c.messages.find(x=>x.id===b.messageId);if(m)c.starred.unshift({...m,pinnedAt:now()})}}
  if(b.muted!==undefined)c.muted[me]=b.muted
  if(c.members[0]===me&&b.title)c.title=b.title

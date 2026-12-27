@@ -578,7 +578,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
   const t = useT();
   const update = useUpdateProfile();
   const { person } = profile;
-  const [form, setForm] = useState({ firstName: person.firstName, lastName: person.lastName, bio: profile.bio, website: profile.website, city: profile.city });
+  const [form, setForm] = useState(()=>({ firstName: person.firstName, lastName: person.lastName, bio: fitBio(profile.bio), website: profile.website, city: profile.city }));
   const [avatar, setAvatar] = useState<{ blob: Blob; url: string } | null>(null);
   const [cover, setCover] = useState<{ blob: Blob; url: string } | null>(null);
   const [editing, setEditing] = useState<{ file: File; shape: PhotoShape } | null>(null);
@@ -590,7 +590,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
 
   useEffect(() => {
     if (!open) return;
-    setForm({ firstName: person.firstName, lastName: person.lastName, bio: profile.bio, website: profile.website, city: profile.city });
+    setForm({ firstName: person.firstName, lastName: person.lastName, bio: fitBio(profile.bio), website: profile.website, city: profile.city });
     setAvatar(null);
     setCover(null);
     setError(null);
@@ -709,7 +709,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
                         До 5 строк · {form.bio.length}/{VIBEX_BIO_MAX}
                       </span>
                     </span>
-                    <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value.split('\n').slice(0,5).join('\n').slice(0, VIBEX_BIO_MAX) })} rows={3} className={cx(field, "h-auto resize-none py-2.5")} data-testid="pe-bio" />
+                    <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: fitBio(e.target.value) })} rows={3} className={cx(field, "h-auto resize-none py-2.5")} data-testid="pe-bio" />
                   </label>
                   <label className="mt-3 flex flex-col gap-1.5">
                     <span className="text-[13px] font-medium">{t("vibex.profile.website")}</span>
@@ -851,4 +851,21 @@ export function PersonPage({ id }: { id: string }) {
 export function MePage() {
   const me = useVibexSelf()!;
   return <PersonPage id={me.id} />;
+}
+// Match the bio column, including soft wraps from long words and pasted text.
+function fitBio(raw:string){
+ const probe=document.createElement("div")
+ const column=document.querySelector('[data-testid="profile-bio"]')?.clientWidth
+ Object.assign(probe.style,{position:"fixed",visibility:"hidden",left:"-9999px",top:"0",width:(column||Math.min(innerWidth-70,480))+"px",fontSize:"14.5px",lineHeight:"20px",whiteSpace:"pre-wrap",overflowWrap:"anywhere"})
+ document.body.appendChild(probe)
+ const chars=Array.from(raw.slice(0,VIBEX_BIO_MAX).replace(/[\uD800-\uDBFF]$/,"").split(/\r\n?|[\n\u2028\u2029]/).slice(0,5).join("\n"))
+ let lo=0,hi=chars.length
+ while(lo<hi){
+  const n=Math.ceil((lo+hi)/2)
+  probe.textContent=chars.slice(0,n).join("")+"\u200b"
+  if(probe.offsetHeight<=100)lo=n
+  else hi=n-1
+ }
+ probe.remove()
+ return chars.slice(0,lo).join("")
 }
