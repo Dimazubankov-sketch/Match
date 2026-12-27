@@ -24,7 +24,7 @@ function prune(s){
 }
 const fail=(status=404)=>{throw Response.json({error:{code:'not_found',message:'Недоступно'}},{status})}
 function toggle(list,id,on){const i=list.indexOf(id);if(on&&i<0)list.push(id);if(!on&&i>=0)list.splice(i,1)}
-function api(s,path,method,h,q,b,browser){
+function api(s,path,method,h,q,b,browser,country){
  const [area,id,op,more]=path.split('/'),get=method==='GET',del=method==='DELETE',add=method==='POST'
  const find=id=>s.users.find(u=>u.id===id)||fail()
  const matches=t=>t.toLowerCase().includes((q.q||'').toLowerCase().replace(/^@/,''))
@@ -78,27 +78,46 @@ function api(s,path,method,h,q,b,browser){
  }
  function makePoll(input,start){
   const {minutes,options}=input
-  if(!Number.isInteger(minutes)||minutes<1||minutes>10080||!Array.isArray(options)||options.length<2||options.length>10)fail(400)
-  return {id:uid(),endsAt:Date.parse(start)+minutes*60000,options:options.map(o=>{
+  if(!Number.isInteger(minutes)||minutes<1||minutes>10080||!Array.isArray(options)||options.length<2||options.length>12)fail(400)
+  const {multiple=false,changeable=true,shuffle=false,quiz=false,followers=false,limited=true,countries=[]}=input
+  if(!Array.isArray(countries)||countries.length>250||countries.some(c=>!regions.getCountries().includes(c)))fail(400)
+  const correct=options.flatMap((o,i)=>quiz&&o?.correct?[i]:[])
+  if(quiz&&(!correct.length||(!multiple&&correct.length>1)))fail(400)
+  return {id:uid(),owner:me,multiple:!!multiple,changeable:!!changeable,shuffle:!!shuffle,quiz:!!quiz,followers:!!followers,countries,correct,endsAt:limited?Date.parse(start)+minutes*60000:0,options:options.map(o=>{
    if(typeof o?.label!=='string'||!o.label.trim()||o.label.length>100)fail(400)
    const photo=o.photo?.id?s.files[o.photo.id]:null
    if(o.photo&&(!photo||photo.kind!=='image'||s.drafts?.[photo.id]))fail(400)
    return {label:o.label.trim(),photo}
   })}
  }
+ function restriction(p){
+  if(p.followers){
+   const since=u.followedAt?.[p.owner]??Date.parse(s.activity.find(a=>a.type==='follow'&&a.owner===p.owner&&a.actor?.id===me)?.createdAt)
+   if(!u.following.includes(p.owner)||!Number.isFinite(since)||Date.now()-since<86400000)return "Только для подписчиков автора от 24 часов"
+  }
+  if(p.countries?.length&&!p.countries.includes(country))return "Голосование недоступно для вашего региона"
+ }
  function results(poll){
   if(!poll)return
+  const {correct=[],owner,...safe}=poll
   const votes=s.ballots?.[poll.id]||{},counts=poll.options.map(()=>0)
-  for(const n of Object.values(votes))counts[n]++
-  return {...poll,counts,choice:votes[me]??null}
+  for(const value of Object.values(votes))for(const n of [value].flat())counts[n]++
+  const choices=[votes[me]??[]].flat()
+  const reveal=choices.length||poll.endsAt&&Date.now()>=poll.endsAt
+  return {...safe,options:poll.options.map((o,i)=>reveal&&poll.quiz?{...o,correct:correct.includes(i)}:o),counts,total:Object.keys(votes).length,choices,choice:choices[0]??null,reason:restriction(poll)}
  }
  function vote(poll){
-  if(!poll||Date.now()>=poll.endsAt)fail(409)
+  if(!poll||poll.endsAt&&Date.now()>=poll.endsAt)fail(409)
   s.ballots??={}
   const votes=s.ballots[poll.id]??={}
+  if(votes[me]!==undefined&&poll.changeable===false)fail(403)
   if(b.choice===null)delete votes[me]
-  else if(Number.isInteger(b.choice)&&poll.options[b.choice]&&votes[me]===undefined)votes[me]=b.choice
-  else fail(400)
+  else{
+   if(restriction(poll))fail(403)
+   const ids=Array.isArray(b.choice)?b.choice:[b.choice]
+   if(votes[me]!==undefined||!ids.length||ids.length>(poll.multiple?poll.options.length:1)||new Set(ids).size!==ids.length||ids.some(i=>!Number.isInteger(i)||!poll.options[i]))fail(400)
+   votes[me]=ids
+  }
   return results(poll)
  }
  const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts'))
@@ -124,7 +143,7 @@ function api(s,path,method,h,q,b,browser){
  if(!id||id==='suggested')return list.map(person)
  if(id==='by-handle')return person(s.users.find(a=>key(a.handle)===key(decodeURIComponent(op)))||fail())
  const x=find(id)
- if(op==='follow'){toggle(u.following,id,!del);if(!del)notify(id,'follow')}
+ if(op==='follow'){u.followedAt??={};if(del)delete u.followedAt[id];else if(!u.following.includes(id))u.followedAt[id]=Date.now();toggle(u.following,id,!del);if(!del)notify(id,'follow')}
  if(op==='followers')return s.users.filter(a=>a.following.includes(id)).map(person)
  if(op==='following')return x.following.map(i=>person(find(i)))
  if(op==='avatar'||op==='cover')return {download:x[op]||fail()}
@@ -174,8 +193,8 @@ function api(s,path,method,h,q,b,browser){
  return dto(p)
  }
  const chats=s.chats.filter(c=>c.members.includes(me))
- const msg=m=>({...m,poll:results(m.poll),...(m.sharedPost?.poll?{sharedPost:posts.filter(p=>p.id===m.sharedPost.id).map(dto)[0]||null}:{}),mine:m.senderId===me})
- const chat=c=>({theme:c.themes?.[me],privacy:!!c.privacy?.[me],ttl:c.ttl||0,id:c.id,kind:c.kind,peer:c.kind==='direct'?person(find(c.members.find(i=>i!==me)||me)):null,group:c.kind==='group'?{title:c.title,avatarFileId:c.avatarFileId,members:c.members.map(i=>person(find(i))),role:c.members[0]===me?'owner':'member'}:null,lastMessage:c.messages.length?msg(c.messages[0]):null,lastMessageAt:c.messages[0]?.createdAt||c.createdAt,unread:c.messages.filter(m=>m.senderId!==me&&m.createdAt>(c.read[me]||'')).length,pinnedPosition:c.pins[me]??null,peerReadAt:c.read[c.members.find(i=>i!==me)]||null,muted:!!c.muted[me],pins:c.starred,canPin:true})
+ const msg=m=>({...m,replyTo:m.replyTo?msg({...m.replyTo,replyTo:null}):null,poll:results(m.poll),...(m.sharedPost?.poll?{sharedPost:posts.filter(p=>p.id===m.sharedPost.id).map(dto)[0]||null}:{}),mine:m.senderId===me})
+ const chat=c=>({theme:c.themes?.[me],privacy:!!c.privacy?.[me],ttl:c.ttl||0,id:c.id,kind:c.kind,peer:c.kind==='direct'?person(find(c.members.find(i=>i!==me)||me)):null,group:c.kind==='group'?{title:c.title,avatarFileId:c.avatarFileId,members:c.members.map(i=>person(find(i))),role:c.members[0]===me?'owner':'member'}:null,lastMessage:c.messages.length?msg(c.messages[0]):null,lastMessageAt:c.messages[0]?.createdAt||c.createdAt,unread:c.messages.filter(m=>m.senderId!==me&&m.createdAt>(c.read[me]||'')).length,pinnedPosition:c.pins[me]??null,peerReadAt:c.read[c.members.find(i=>i!==me)]||null,muted:!!c.muted[me],pins:c.starred.map(msg),canPin:true})
  function create(members,title){
  const c={id:uid(),kind:title?'group':'direct',title,avatarFileId:b.avatarFileId||null,members:[...new Set([me,...members])],messages:[],read:{},muted:{},pins:{},starred:[],createdAt:now()}
  s.chats.unshift(c);return c
@@ -193,6 +212,29 @@ function api(s,path,method,h,q,b,browser){
  }
  if(area==='posts'&&op==='share'){const p=posts.find(x=>x.id===id)||fail();for(const i of b.userIds)send(direct(i),{...b,sharedPost:dto(p)});p.shares+=b.userIds.length;return ok}
  if(area==='groups'&&!id)return chat(create(b.memberIds,b.title))
+ if(area==='messages'&&id==='forward'&&add){
+  const unique=ids=>Array.isArray(ids)&&ids.length&&ids.length<=100?[...new Set(ids)]:fail(400)
+  const originals=unique(b.messageIds).map(mid=>{
+   const source=chats.find(c=>c.messages.some(m=>m.id===mid&&!m.hiddenFor?.includes(me)))||fail(404)
+   const m=source.messages.find(m=>m.id===mid)
+   if(source.noCopy||source.shield||source.privacy?.[me]||m.service||m.expiresAt)fail(403)
+   const author=m.forwardedFrom||person(find(m.senderId))
+   return {m,author}
+  }).sort((a,b)=>a.m.createdAt.localeCompare(b.m.createdAt))
+  const targets=unique(b.conversationIds).map(cid=>{
+   const c=chats.find(c=>c.id===cid)||fail(403)
+   if(c.kind==='direct'&&(originals.some(x=>x.m.poll)||c.members.some(i=>i!==me&&!can(find(i),'messages'))))fail(403)
+   return c
+  })
+  for(const c of targets)for(const {m,author} of originals){
+   send(c,{text:m.text,kind:m.kind,durationMs:m.durationMs,fileIds:m.files.map(f=>f.id),sharedPost:m.sharedPost})
+   const copy=c.messages[0]
+   copy.forwardedFrom={id:author.id,name:author.name,avatarVersion:author.avatarVersion}
+   if(m.poll)copy.poll=structuredClone(m.poll)
+   if(m.notesCard)copy.notesCard=m.notesCard
+  }
+  return {ok:true,sent:targets.length*originals.length}
+ }
  if(area==='messages'){
  for(const c of chats){
  const m=c.messages.find(x=>x.id===id&&x.senderId===me)
@@ -296,7 +338,7 @@ try{
  const s=old?.schema===2?old:seed()
  const dirty=prune(s)||s!==old
  const queued=s.queue?.length
- const result=api(s,path,method,h,q,b,browser)
+ const result=api(s,path,method,h,q,b,browser,req.cf?.country)
  if(result.download){
  const f=await store.get('files/'+result.download);if(!f)fail()
  return new Response(f.body,{headers:{'content-type':f.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}})

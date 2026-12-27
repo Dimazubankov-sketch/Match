@@ -1,3 +1,5 @@
+import {VibexAvatar as ForwardAvatar} from "@/brand/brand"
+import {createContext as makeJump,useContext as useJump} from "react"
 import {Poll,ChatPoll} from "./poll"
 import {RiListRadio} from "@remixicon/react"
 import {ChatEvent,useWallpaper} from "./appearance"
@@ -411,12 +413,12 @@ const SECTION_LABEL: Record<"pinned" | "chats" | "groups" | "all", MessageKey | 
  * (see ChatsPane). Update 5 · 4: with `edit`, every row can be selected and the pinned show a handle
  * to rearrange them (saved to the account).
  */
-export function ChatList({ actions, order, edit }: { actions: Omit<ChatRowActions, "pinnedIds">; order: VibexChatOrder; edit?: { selected: Set<string>; toggle: (id: string) => void } }) {
+export function ChatList({ actions, order, edit, category="all" }: { category?:string; actions: Omit<ChatRowActions, "pinnedIds">; order: VibexChatOrder; edit?: { selected: Set<string>; toggle: (id: string) => void } }) {
   const t = useT();
   const chats = useChats();
   const go = useVibex((s) => s.go);
   const setPins = useSetPins();
-  const list = chats.data ?? [];
+  const list = (chats.data ?? []).filter(c=>category==="all"||c.kind===category);
   const serverPinned = useMemo(() => list.filter((c) => c.pinnedPosition !== null).sort((a, b) => a.pinnedPosition! - b.pinnedPosition!).map((c) => c.id), [list]);
   const [localOrder, setLocalOrder] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -436,6 +438,7 @@ export function ChatList({ actions, order, edit }: { actions: Omit<ChatRowAction
       </div>
     );
   }
+  if(category==="bot")return <div className="py-6 text-center text-text-secondary">Пока нет ботов</div>
   if (!list.length) {
     return (
       <EmptyState
@@ -531,9 +534,11 @@ function Ticks({ msg, peerReadAt }: { msg: VibexMessageDto; peerReadAt: string |
 }
 
 /** Quote of the message a reply answers. */
+const ReplyJump=makeJump<(id:string)=>void>(()=>{})
 function ReplyQuote({ reply, mine, nameOf }: { reply: NonNullable<VibexMessageDto["replyTo"]>; mine: boolean; nameOf: NameOf }) {
   const t = useT();
   const me = useVibexSelf()!;
+  const jump=useJump(ReplyJump)
   const who = reply.senderId === me.id ? t("vibex.chats.you") : nameOf(reply.senderId);
   const what =
     reply.kind === "voice"
@@ -542,10 +547,10 @@ function ReplyQuote({ reply, mine, nameOf }: { reply: NonNullable<VibexMessageDt
         ? t("vibex.circle.message")
         : reply.text || t("vibex.chats.file");
   return (
-    <div className={cx("mx-1.5 mt-1 rounded-[14px] border-l-[3px] px-2.5 py-1 text-[12.5px]", mine ? "border-white/70 bg-white/15" : "border-primary bg-primary/[0.07]")} data-testid="message-reply-quote">
+    <button type="button" onClick={e=>{e.stopPropagation();jump(reply.id)}} className={cx("min-w-0 text-left mx-1.5 mt-1 rounded-[14px] border-l-[3px] px-2.5 py-1 text-[12.5px]", mine ? "border-white/70 bg-white/15" : "border-primary bg-primary/[0.07]")} data-testid="message-reply-quote">
       <span className={cx("block font-semibold", mine ? "text-white" : "text-primary")}>{who}</span>
       <span className={cx("line-clamp-1", mine ? "text-white/85" : "text-text-secondary")}>{what}</span>
-    </div>
+    </button>
   );
 }
 
@@ -608,7 +613,7 @@ function Bubble({
   // without the coloured frame of a bubble around it; the time sits on the media.
   const mediaOnly = images.length > 0 && !msg.text && !files.length && !msg.notesCard && msg.sharedPost === undefined && msg.kind === "text" && !msg.replyTo && !msg.story && !msg.forwardedFrom && !author;
   const meta = (
-    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine ? "text-white/75" : "text-text-tertiary")}>
+    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine&&!msg.poll ? "text-white/75" : "text-text-tertiary")}>
       {msg.editedAt && (
         <span className="mr-0.5" data-testid="message-edited">
           {t("vibex.msg.edited")}
@@ -643,10 +648,13 @@ function Bubble({
     </button>
   );
   const forwarded = msg.forwardedFrom && (
-    <span className={cx("flex items-center gap-1 px-2.5 pt-1 text-[12.5px] font-medium", mine ? "text-white/85" : "text-primary")} data-testid="message-forwarded">
-      <RiShareForwardLine className="size-3.5 shrink-0" />
-      <span className="truncate">{t("vibex.msg.forwardedFrom", { name: msg.forwardedFrom.name })}</span>
-    </span>
+    <div className={cx("min-w-0 px-2.5 pt-1.5 text-[13px]",mine&&!msg.poll?"text-white/90":"text-primary")} data-testid="message-forwarded">
+      Переслано от
+      <div className="flex items-center gap-1 font-semibold">
+       <ForwardAvatar userId={msg.forwardedFrom.id} name={msg.forwardedFrom.name} version={msg.forwardedFrom.avatarVersion??0} size={16}/>
+       <span className="truncate">{msg.forwardedFrom.name}</span>
+      </div>
+    </div>
   );
 
   const body =
@@ -676,21 +684,21 @@ function Bubble({
           "flex flex-col gap-1.5 overflow-hidden",
           // Step 2.12: with photos the bubble is as wide as they are and they reach its edges (no coloured frame).
           images.length > 0 ? "w-[min(84%,400px)] pb-0.5" : "max-w-[min(80%,520px)]",
-          mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
+          msg.poll ? "w-[min(68vw,320px)] bg-surface text-text shadow-tile" : mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
           "rounded-[18px]",
           tail && (mine ? "rounded-br-[6px]" : "rounded-bl-[6px]"),
         )}
       >
-        {author && (
-          <span className="px-2.5 pt-1 text-[12.5px] font-semibold text-primary" data-testid="message-author">
-            {author}
+        {(author||msg.poll) && (
+          <span className="truncate px-2.5 pt-1 text-[12.5px] font-semibold text-primary" data-testid="message-author">
+            {author||nameOf(msg.senderId)}
           </span>
         )}
         {forwarded}
         {(msg.story || msg.replyTo) && (
           <div className={cx("flex flex-col gap-1.5", images.length > 0 && "px-1 pt-1")}>
             {msg.story && <StoryReplyRef story={msg.story} mine={mine} />}
-            {msg.replyTo && <ReplyQuote reply={msg.replyTo} mine={mine} nameOf={nameOf} />}
+            {msg.replyTo && <ReplyQuote reply={msg.replyTo} mine={mine&&!msg.poll} nameOf={nameOf} />}
           </div>
         )}
         {msg.kind === "voice" && msg.files[0] && <VoiceBubble file={msg.files[0]} durationMs={msg.durationMs} mine={mine} playback={{ chatId: msg.conversationId, messageId: msg.id, senderName: nameOf(msg.senderId) }} />}
@@ -716,15 +724,18 @@ function Bubble({
             {msg.sharedPost ? <NestedPost post={msg.sharedPost} /> : <UnavailablePost className="bg-surface" />}
           </div>
         )}
-        <div className="flex items-end gap-2 px-3 pb-[5px] pt-[6px]">
+        {msg.poll?<div className="min-w-0 pb-1.5">
+          <div className="whitespace-pre-wrap px-2.5 pt-1.5 text-[16px] font-semibold leading-tight [overflow-wrap:anywhere]">{msg.text}</div>
+          <Poll chat poll={msg.poll} url={"/api/vibex/chats/"+msg.conversationId+"/vote/"+msg.id}/>
+          <div className="flex px-2.5">{meta}</div>
+        </div>:<div className="flex items-end gap-2 px-3 pb-[5px] pt-[6px]">
           {msg.text && (
             <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[15px] leading-[1.36]" data-selectable={!selecting || undefined}>
               {msg.text}
             </p>
           )}
           {meta}
-        </div>
-        {msg.poll&&<Poll chat poll={msg.poll} url={"/api/vibex/chats/"+msg.conversationId+"/vote/"+msg.id}/>}
+        </div>}
       </div>
     );
 
@@ -1350,7 +1361,7 @@ function ConversationView({
     </>
   );
   return (
-    <div ref={root} className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="conversation" data-chat-id={chatId} data-floating-head={floating || undefined}>
+    <ReplyJump.Provider value={jump}><div ref={root} className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="conversation" data-chat-id={chatId} data-floating-head={floating || undefined}>
       {floating ? (
         <div ref={top} className="vx-chat-top pointer-events-none absolute inset-x-0 top-0 z-[6] pb-2" data-testid="chat-top">
           {head}
@@ -1408,6 +1419,6 @@ function ConversationView({
           />
         )}
       </AnimatePresence>
-    </div>
+    </div></ReplyJump.Provider>
   );
 }

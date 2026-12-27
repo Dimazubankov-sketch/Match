@@ -788,6 +788,7 @@ export const forwardMessages = (messageIds: string[], conversationIds: string[])
       sent: number;
     }>("/api/vibex/messages/forward", { messageIds, conversationIds })
     .then((r) => {
+      if(r.sent!==conversationIds.length*messageIds.length)throw Error("Пересылка не подтверждена")
       void queryClient.invalidateQueries({ queryKey: vk.chats });
       for (const id of conversationIds) void queryClient.invalidateQueries({ queryKey: vk.messages(id) });
       return r;

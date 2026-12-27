@@ -138,6 +138,10 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
 
       <nav className="flex flex-col gap-1" data-testid="vibex-nav">
         {MAIN.map(item)}
+        <button type="button" aria-label="Боты" aria-disabled="true" className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
+          <svg className="size-[22px] text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="4" y="7.5" width="16" height="13" rx="3"/><path d="M12 7V3m-2 0h4M4 12H2m18 0h2M8 13v2m8-2v2"/></svg>
+          {!collapsed&&"Боты"}
+        </button>
       </nav>
       {/* Settings sits at the bottom: the free space is between the sections and it, not under it. */}
       <div className="mt-auto flex flex-col gap-1 pt-3">

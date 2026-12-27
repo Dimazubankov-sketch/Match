@@ -5,7 +5,7 @@ import {
   RiCheckLine,
   RiDeleteBinLine,
   RiEyeLine,
-  RiFilter3Line,
+  RiSettings4Line,
   RiNotification3Line,
   RiNotificationOffLine,
   RiPushpinLine,
@@ -69,7 +69,12 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
   const stories = useStories();
   const groups = stories.data ?? [];
   const order: VibexChatOrder = useVibexMe().data?.settings.chats?.order ?? "mixed";
-  const [level, setLevel] = useState(0);
+  const [level, setLevel] = useState(1);
+  const tabKey="match:chat-tabs:"+useVibexSelf()?.id
+  const [tabs,setTabs]=useState(()=>localStorage.getItem(tabKey)!=="off")
+  const [section,choose]=useState("direct")
+  const category=tabs?section:"all"
+  function toggleTabs(){localStorage.setItem(tabKey,tabs?"off":"on");setTabs(!tabs)}
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -116,8 +121,8 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
       if (dy > -24) return;
       pull.current = null;
       // Step 2.10: pushing up folds what is open (when the list itself has nowhere to scroll).
-      if (level > 0 && !query && !focused && cantScroll()) {
-        setLevel((l) => Math.max(0, l - 1));
+      if (level > 1 && !query && !focused && cantScroll()) {
+        setLevel((l) => Math.max(1, l - 1));
         swallowClick();
       }
       return;
@@ -144,7 +149,6 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
     if (performance.now() < quietUntil.current) return;
     const top = scroller.current?.scrollTop ?? 0;
     if (top > 24 && level === 2) setLevel(1);
-    if (top > 64 && level >= 1 && !query && !focused) setLevel(0);
   };
 
   const push = useVibex((s) => s.push);
@@ -202,9 +206,9 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
           if ((scroller.current?.scrollTop ?? 0) <= 0 && e.deltaY < 0) {
             wheelAt.current = now;
             setLevel((l) => Math.min(2, l + 1));
-          } else if (e.deltaY > 0 && level > 0 && !query && !focused && cantScroll()) {
+          } else if (e.deltaY > 0 && level > 1 && !query && !focused && cantScroll()) {
             wheelAt.current = now;
-            setLevel((l) => Math.max(0, l - 1));
+            setLevel((l) => Math.max(1, l - 1));
           }
         }}
         data-testid="chats-scroll"
@@ -267,7 +271,7 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
                     </motion.button>
                   ) : (
                     <motion.div key="filter" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.18 }}>
-                      <OrderFilter order={order} />
+                      <OrderFilter order={order} tabs={tabs} toggle={toggleTabs} />
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -275,7 +279,10 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
             </motion.div>
           )}
         </AnimatePresence>
-        {query.trim() && !editing ? <ChatSearchResults query={query} onDone={() => setQuery("")} /> : <ChatList actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
+        {!editing&&tabs&&<div className="mx-3 my-2 grid grid-cols-3 gap-1" role="tablist" aria-label="Разделы чатов">
+         {[["direct","Чаты"],["group","Беседы"],["bot","Боты"]].map(([id,label])=><button key={id} role="tab" aria-selected={section===id} onClick={()=>choose(id!)} className={"rounded-full py-2 text-sm font-medium transition-colors "+(section===id?"bg-surface-secondary text-text":"text-text-secondary")}>{label}</button>)}
+        </div>}
+        {query.trim() && !editing ? <ChatSearchResults category={category} query={query} onDone={() => setQuery("")} /> : <ChatList category={editing?"all":category} actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
         <div className="h-24" aria-hidden />
       </div>
 
@@ -397,7 +404,7 @@ function EditBar({ open, selected, onDone }: { open: boolean; selected: Set<stri
 // -------------------------------------------------------------- filter
 
 /** Right of the search: Чаты сверху / Группы сверху / Вперемешку (saved with the account; pinned always first). */
-function OrderFilter({ order }: { order: VibexChatOrder }) {
+function OrderFilter({ order,tabs,toggle }: { tabs:boolean;toggle:()=>void;order: VibexChatOrder }) {
   const t = useT();
   const update = useUpdateSettings();
   const [open, setOpen] = useState(false);
@@ -409,15 +416,15 @@ function OrderFilter({ order }: { order: VibexChatOrder }) {
         ref={btn}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-label={t("vibex.chats.order")}
+        aria-label="Настройки чатов"
         aria-haspopup="menu"
         aria-expanded={open}
-        title={t("vibex.chats.order")}
+        title="Настройки чатов"
         className={cx("flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-secondary hover:text-text", order !== "mixed" && "text-primary")}
         data-testid="chat-filter"
         data-order={order}
       >
-        <RiFilter3Line className="size-[19px]" />
+        <RiSettings4Line className="size-[19px]" />
       </button>
       {open &&
         pos &&
@@ -426,13 +433,16 @@ function OrderFilter({ order }: { order: VibexChatOrder }) {
             <button type="button" className="fixed inset-0 z-[240] cursor-default" aria-label={t("common.close")} onClick={() => setOpen(false)} />
             <motion.div
               role="menu"
-              aria-label={t("vibex.chats.order")}
+              aria-label="Настройки чатов"
               className="fixed z-[241] w-[230px] rounded-[18px] border border-border bg-surface p-1.5 shadow-float"
               style={{ top: pos.bottom + 6, left: Math.max(8, Math.min(window.innerWidth - 238, pos.right - 230)) }}
               initial={{ opacity: 0, scale: 0.96, y: -4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               data-testid="chat-filter-menu"
             >
+              <button className="flex w-full items-center justify-between rounded-xl px-2.5 py-3 text-sm text-text" role="switch" aria-checked={tabs} onClick={toggle}>Вкладки чатов
+               <span className={"w-11 rounded-full p-1 "+(tabs?"bg-green-500":"bg-neutral-400/50")}><span className={"block size-4 rounded-full bg-white transition-transform "+(tabs?"translate-x-5":"")}/></span>
+              </button>
               <div className="px-2.5 pb-1 pt-1.5 text-[12px] text-text-tertiary">{t("vibex.chats.orderHint")}</div>
               {VIBEX_CHAT_ORDERS.map((o) => (
                 <button
@@ -477,7 +487,7 @@ function ResultRow({ onClick, avatar, title, sub, meta, testId }: { onClick: () 
 }
 
 /** Chats (people, groups) and people found by name or @voidops address, and messages by their text. */
-function ChatSearchResults({ query, onDone }: { query: string; onDone: () => void }) {
+function ChatSearchResults({ query, onDone,category }: { category:string;query: string; onDone: () => void }) {
   const t = useT();
   const lang = useLanguage();
   const openChat = useVibex((s) => s.openChat);
@@ -488,10 +498,10 @@ function ChatSearchResults({ query, onDone }: { query: string; onDone: () => voi
   // Instant local matches while the server answers.
   const lower = q.toLowerCase();
   const local = chats.filter((c) => chatTitle(c).toLowerCase().includes(lower) || (c.peer?.address ?? "").toLowerCase().includes(lower));
-  const chatHits = found.data?.chats ?? local;
+  const chatHits = (found.data?.chats ?? local).filter(c=>category==="all"||category===c.kind);
   const inChats = new Set(chats.flatMap((c) => (c.peer ? [c.peer.id] : [])));
-  const newPeople = (people.data ?? []).filter((p) => !inChats.has(p.id));
-  const messages = found.data?.messages ?? [];
+  const newPeople = category==="group"||category==="bot"?[]:(people.data ?? []).filter((p) => !inChats.has(p.id));
+  const messages = (found.data?.messages ?? []).filter(m=>category==="all"||category===m.chat.kind);
   const open = (id: string) => {
     onDone();
     openChat(id);

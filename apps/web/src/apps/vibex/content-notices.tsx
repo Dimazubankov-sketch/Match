@@ -3,12 +3,12 @@ import {RiSparklingFill,RiArrowRightUpBoxFill} from "@remixicon/react"
 import {Sheet} from "@/ui/overlays"
 
 export type Notices={paid?:boolean;ai?:boolean}
-const labels={paid:"Платное партнерство",ai:"Сделано с помощью ИИ"}
+const labels={paid:"Реклама",ai:"Сделано с помощью ИИ"}
 export function Badges({value}:{value:Notices}){
  if(!value.paid&&!value.ai)return null
- return <div className="my-2 grid gap-1 text-left text-[13px] text-text-secondary">
+ return <div className="my-2 min-w-0 [overflow-wrap:anywhere] grid gap-1 text-left text-[13px] text-text-secondary">
   {value.ai&&<span className="flex items-center gap-1"><RiSparklingFill size={15}/>{labels.ai}</span>}
-  {value.paid&&<span className="flex items-center gap-1"><RiArrowRightUpBoxFill size={15}/>{labels.paid} · Реклама</span>}
+  {value.paid&&<span className="flex items-center gap-1"><RiArrowRightUpBoxFill size={15}/>{labels.paid}</span>}
  </div>
 }
 export function ContentNotices({initial,save,close}:{initial:Notices;save:(v:Notices)=>void;close:()=>void}){

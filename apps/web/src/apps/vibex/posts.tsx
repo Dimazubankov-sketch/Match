@@ -392,19 +392,19 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
         </button>
         {actions && <PostMenu post={post} />}
       </div>
-      <div className="px-3"><Badges value={post}/></div>
       {post.text && (
         <p className="whitespace-pre-wrap break-words px-3 pb-2 pt-1.5 text-[14px] leading-relaxed text-text" data-selectable>
           {post.text}
         </p>
       )}
-      {post.poll&&<Poll poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
+      {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-3 pb-3">
           <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
           <PostFiles media={post.media} />
         </div>
       )}
+      <div className="px-3"><Badges value={post}/></div>
     </div>
   );
 }
@@ -435,15 +435,15 @@ export function PostCard({ post }: { post: VibexPostDto }) {
         <PersonLine person={post.author} at={post.createdAt} edited={!!post.editedAt} />
         <PostMenu post={post} />
       </div>
-      <Badges value={post}/>
       <PostText post={post} />
-      {post.poll&&<Poll poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
+      {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-3">
           <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
           <PostFiles media={post.media} />
         </div>
       )}
+      <div className="px-4"><Badges value={post}/></div>
       <PostActions post={post} />
     </article>
   );

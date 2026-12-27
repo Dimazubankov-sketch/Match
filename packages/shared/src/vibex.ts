@@ -72,8 +72,8 @@ export interface VibexFileDto {
   kind: "image" | "video" | "audio" | "file";
 }
 
-export type PollDraft = {minutes:number; options:{label:string;photo?:VibexFileDto;busy?:boolean}[]}
-export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];choice:number|null}
+export type PollDraft = {minutes:number;multiple?:boolean;changeable?:boolean;shuffle?:boolean;quiz?:boolean;limited?:boolean;followers?:boolean;countries?:string[];options:{label:string;correct?:boolean;photo?:VibexFileDto;busy?:boolean}[]}
+export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];total:number;choices:number[];reason?:string;choice:number|null}
 
 export interface VibexPostDto {
   paid?:boolean; ai?:boolean;
@@ -125,7 +125,7 @@ export interface VibexMessageDto {
   /** Step 2.10: the sender changed the text (when). */
   editedAt?: string | null;
   /** Step 2.10: a forwarded copy: who wrote the original. */
-  forwardedFrom?: { id: string; name: string } | null;
+  forwardedFrom?: { avatarVersion?:number; id: string; name: string } | null;
   /** Step 2.11: a reply to a story (the story; `file` is null once it is gone or past its 24 hours). */
   story?: { id: string; ownerId: string; kind: "photo" | "video"; file: VibexFileDto | null } | null;
 }

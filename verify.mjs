@@ -38,6 +38,26 @@ await import('./test.mjs')
  assert.ok((await a.run("contacts")).some(x=>x.id===b.id))
  assert.ok((await b.run("contacts")).some(x=>x.id===a.id))
  assert.equal((await a.run("profile",{bio:"я".repeat(220)},200,"PATCH")).bio.length,180)
+ const source=await b.run("chats/"+d.id+"/messages",{text:"Переслать"})
+ const forward={messageIds:[source.id],conversationIds:[group.id]}
+ await c.run("messages/forward",forward,404)
+ assert.equal((await a.run("messages/forward",forward)).sent,1)
+ const copy=(await c.run(g+"/messages")).items[0]
+ assert.equal(copy.forwardedFrom.id,b.id)
+ assert.equal(copy.text,source.text)
+ const quiz=await a.run(g+"/messages",{text,poll:{...poll,limited:false,changeable:false,quiz:true,multiple:true,options:poll.options.map(o=>({...o,correct:true}))}})
+ assert.equal(quiz.poll.endsAt,0)
+ assert.equal(quiz.poll.options[0].correct,undefined)
+ const qpath=g+"/vote/"+quiz.id
+ await b.run(qpath,{choice:[0,0]},400)
+ const scored=await b.run(qpath,{choice:[0,1]})
+ assert.equal(scored.total,1)
+ assert.equal(scored.options[1].correct,true)
+ await b.run(qpath,{choice:null},403)
+ for(const rule of [{followers:true},{countries:["FR"]}]){
+  const locked=await a.run(g+"/messages",{text,poll:{...poll,...rule}})
+  await b.run(g+"/vote/"+locked.id,{choice:0},403)
+ }
  const msg=await a.run(g+"/messages",{text,poll})
  const vote=g+"/vote/"+msg.id
  assert.deepEqual((await b.run(vote,{choice:0})).counts,[1,0])
