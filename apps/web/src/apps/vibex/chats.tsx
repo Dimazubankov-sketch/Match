@@ -1,3 +1,5 @@
+import {Poll,ChatPoll} from "./poll"
+import {RiListRadio} from "@remixicon/react"
 import {ChatEvent,useWallpaper} from "./appearance"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AnimatePresence, Reorder, motion, useDragControls, useReducedMotion } from "motion/react";
@@ -722,6 +724,7 @@ function Bubble({
           )}
           {meta}
         </div>
+        {msg.poll&&<Poll chat poll={msg.poll} url={"/api/vibex/chats/"+msg.conversationId+"/vote/"+msg.id}/>}
       </div>
     );
 
@@ -910,6 +913,7 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
 type Attachment = { key: string; file: File; url: string | null; kind: "image" | "video" | "file"; progress: number; ctl: AbortController; dto: VibexFileDto | null };
 
 function MessageComposer({
+  group,
   chatId,
   replyTo,
   onClearReply,
@@ -917,6 +921,7 @@ function MessageComposer({
   editing,
   onEditDone,
 }: {
+  group:boolean;
   chatId: string;
   replyTo: VibexMessageDto | null;
   onClearReply: () => void;
@@ -929,6 +934,7 @@ function MessageComposer({
   const ff = useFormFactor();
   const me = useVibexSelf()!;
   const send = useSendMessage(chatId);
+  const [polling,setPolling]=useState(false)
   // Step 2.9: one button for voice and video circles (a tap switches; hold to record).
   const [recMode, setRecMode] = useState<RecordKind>("voice");
   const recControl = useRef<((kind: RecordKind) => void) | null>(null);
@@ -1147,15 +1153,13 @@ function MessageComposer({
           onDevice={() => input.current?.click()}
           onPick={(picked) => void add(picked)}
           max={Math.max(0, VIBEX_FILES_MAX - files.length - pending.length)}
-          extra={
-            editing
-              ? []
-              : [
-                  { id: "voice-hands-free", icon: <RiMic2Fill className="size-6 text-primary" />, label: t("vibex.chat.recordHandsFree"), hint: t("vibex.voice.message"), run: () => recControl.current?.("voice") },
-                  { id: "circle-hands-free", icon: <VideoMessageGlyph className="size-7 text-primary" />, label: t("vibex.chat.recordCircleHandsFree"), hint: t("vibex.circle.message"), run: () => recControl.current?.("circle") },
-                ]
-          }
+          extra={group&&!editing?[{id:"poll",icon:<RiListRadio/>,label:"Опрос",hint:"Голосование в беседе",run:()=>{setChooser(false);setPolling(true)}}]:[]}
         />
+        {group&&polling&&<ChatPoll close={()=>setPolling(false)} send={async(text,poll)=>{
+         await send.mutateAsync({text,poll,fileIds:[],replyToId:replyTo?.id})
+         onClearReply()
+        }}/>}
+
         <button
           type="button"
           onClick={() => setChooser(true)}
@@ -1361,7 +1365,7 @@ function ConversationView({
         {selection ? (
           <SelectionBar chat={c} selected={selected} onClose={() => setSelection(null)} onForward={(ids) => setForwarding(ids)} />
         ) : (
-          <MessageComposer
+          <MessageComposer group={c.kind==="group"}
             chatId={chatId}
             key={chatId}
             replyTo={replyTo}

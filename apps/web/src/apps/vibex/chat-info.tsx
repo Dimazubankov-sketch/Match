@@ -140,7 +140,7 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
           <button onClick={()=>setViewer(true)}><Avatar name={peer.name} userId={peer.id} version={peer.avatarVersion} size={80}/></button>
           <h2 className="mt-4 max-w-full truncate text-xl font-semibold">{peer.name}</h2>
           <p className="text-[15px] text-text-secondary">@{peer.handle}</p>
-          {bio&&<p className="mt-2 text-sm">{bio}</p>}
+          {bio&&<p className="mt-2 text-sm line-clamp-5 break-words">{bio}</p>}
           <div className="my-7 flex w-full max-w-xs justify-evenly text-[13px] [&_svg]:mx-auto [&_svg]:mb-2 [&_svg]:size-12 [&_svg]:rounded-full [&_svg]:bg-surface-secondary [&_svg]:p-3">
             <button onClick={onProfile}><RiUserFill/>Профиль</button>
             <button onClick={()=>onCall("audio")}><RiPhoneFill/>Позвонить</button>

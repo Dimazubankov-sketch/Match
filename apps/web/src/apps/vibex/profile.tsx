@@ -275,7 +275,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
             </a>
           )}
           {profile.bio && (
-            <p className="mt-2.5 whitespace-pre-wrap break-words text-[14.5px] text-text" data-selectable data-testid="profile-bio">
+            <p className="mt-2.5 line-clamp-5 whitespace-pre-wrap break-words text-[14.5px] text-text" data-selectable data-testid="profile-bio">
               {profile.bio}
             </p>
           )}
@@ -706,10 +706,10 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
                     <span className="flex justify-between text-[13px] font-medium">
                       {t("vibex.profile.bio")}
                       <span className="font-normal text-text-tertiary">
-                        {form.bio.length}/{VIBEX_BIO_MAX}
+                        До 5 строк · {form.bio.length}/{VIBEX_BIO_MAX}
                       </span>
                     </span>
-                    <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value.slice(0, VIBEX_BIO_MAX) })} rows={3} className={cx(field, "h-auto resize-none py-2.5")} data-testid="pe-bio" />
+                    <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value.split('\n').slice(0,5).join('\n').slice(0, VIBEX_BIO_MAX) })} rows={3} className={cx(field, "h-auto resize-none py-2.5")} data-testid="pe-bio" />
                   </label>
                   <label className="mt-3 flex flex-col gap-1.5">
                     <span className="text-[13px] font-medium">{t("vibex.profile.website")}</span>

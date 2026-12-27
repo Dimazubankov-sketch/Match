@@ -1,3 +1,6 @@
+import {Poll,PollEditor,ready,newPoll} from "./poll"
+import {Schedule} from "./schedule"
+import {RiCalendarScheduleLine,RiListRadio} from "@remixicon/react"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -392,9 +395,10 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
           {post.text}
         </p>
       )}
+      {post.poll&&<Poll poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-3 pb-3">
-          <MediaGrid media={post.media} />
+          <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
           <PostFiles media={post.media} />
         </div>
       )}
@@ -429,9 +433,10 @@ export function PostCard({ post }: { post: VibexPostDto }) {
         <PostMenu post={post} />
       </div>
       <PostText post={post} />
+      {post.poll&&<Poll poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-3">
-          <MediaGrid media={post.media} />
+          <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
           <PostFiles media={post.media} />
         </div>
       )}
@@ -567,6 +572,8 @@ export function PostComposer() {
   const compose = useVibex((s) => s.compose);
   const me = useVibexSelf()!;
   const create = useCreatePost();
+  const [poll,setPoll]=useState<ReturnType<typeof newPoll>|null>(null)
+  const [publishAt,schedule]=useState<number|null>(null),[calendar,showCalendar]=useState(false)
   const [text, setText] = useState("");
   const [media, setMedia] = useState<VibexFileDto[]>([]);
   // Step 2.9: files from Files / ViCloud (the paperclip), shown under the media.
@@ -577,7 +584,7 @@ export function PostComposer() {
   const room = Math.max(0, VIBEX_FILES_MAX - media.length - docs.length - pending.length);
 
   const reset = () => {
-    setText("");
+    setPoll(null);schedule(null);showCalendar(false);setText("");
     setMedia([]);
     setDocs([]);
     setPending([]);
@@ -612,10 +619,12 @@ export function PostComposer() {
     }
   };
 
-  const canPublish = (text.trim().length > 0 || media.length > 0 || docs.length > 0) && !pending.length && !create.isPending;
+  const canPublish = (!poll||!!text.trim()&&ready(poll)) && (text.trim().length > 0 || media.length > 0 || docs.length > 0) && !pending.length && !create.isPending;
   const publish = async () => {
     try {
-      await create.mutateAsync({ text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
+      if(publishAt&&publishAt<=Date.now())return showCalendar(true)
+      await create.mutateAsync({ poll,publishAt,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
+      if(publishAt)toast({title:"Запланировано на "+new Date(publishAt).toLocaleString("ru")})
       reset();
       compose(false);
     } catch (e) {
@@ -651,6 +660,8 @@ export function PostComposer() {
           <IconButton label={t("vibex.composer.addFile")} onClick={() => setSource("files")} disabled={!room} data-testid="composer-files">
             <RiAttachment2 className="size-5" />
           </IconButton>
+          <IconButton label="Опрос" onClick={()=>setPoll(poll?null:newPoll())}><RiListRadio className={poll?"text-primary":""} size={20}/></IconButton>
+          <IconButton label="Запланировать публикацию" onClick={()=>showCalendar(true)}><RiCalendarScheduleLine size={20} className={publishAt?"text-primary":""}/></IconButton>
           <AttachSourceSheet
             open={source === "media"}
             onClose={() => setSource(null)}
@@ -673,7 +684,7 @@ export function PostComposer() {
             {text.length > VIBEX_POST_MAX - 200 ? `${text.length} / ${VIBEX_POST_MAX}` : ""}
           </span>
           <Button onClick={publish} disabled={!canPublish} loading={create.isPending} data-testid="composer-publish">
-            {t("vibex.composer.publish")}
+            {publishAt?"Запланировать":t("vibex.composer.publish")}
           </Button>
         </>
       }
@@ -688,11 +699,14 @@ export function PostComposer() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canPublish) void publish();
           }}
-          placeholder={t("vibex.composer.placeholder")}
-          className="min-h-[120px] flex-1 resize-none bg-transparent pt-2 text-[16px] leading-[1.45] outline-none placeholder:text-text-tertiary"
+          placeholder={poll?"Задать вопрос…":t("vibex.composer.placeholder")}
+          style={{minHeight:poll?60:120}} className="min-h-[120px] flex-1 resize-none bg-transparent pt-2 text-[16px] leading-[1.45] outline-none placeholder:text-text-tertiary"
           data-testid="composer-text"
         />
       </div>
+      {poll&&<PollEditor value={poll} set={setPoll}/>}
+      {publishAt&&<button className="my-2 text-sm text-primary" onClick={()=>showCalendar(true)}>Публикация · {new Date(publishAt).toLocaleString("ru")}</button>}
+      {calendar&&<Schedule initial={publishAt} close={()=>showCalendar(false)} save={v=>{schedule(v);showCalendar(false)}}/>}
       <AnimatePresence initial={false}>
         {(media.length > 0 || pending.length > 0) && (
           <motion.div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>

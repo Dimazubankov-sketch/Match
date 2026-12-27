@@ -1,3 +1,6 @@
+import {useState} from "react"
+import {Sheet} from "@/ui/overlays"
+import {RiArrowRightSLine} from "@remixicon/react"
 import {HandleForm} from "./auth-screen"
 import type { ReactNode } from "react";
 import { RiChat3Line, RiImageLine, RiLockLine, RiNotification3Line, RiUserForbidLine } from "@remixicon/react";
@@ -18,6 +21,8 @@ import { useProfile, useUpdateSettings, useVibexMe } from "./data";
 export function VibexSettingsScreen() {
   const t = useT();
   const me = useVibexMe();
+  const [info,select]=useState<number|null>(null)
+  const rows=["О вашем профиле","Политика конфиденциальности","Условия пользования"]
   const update = useUpdateSettings();
   const s = me.data?.settings;
   if (!s) return <Skeleton className="h-80 rounded-2xl" />;
@@ -105,6 +110,15 @@ export function VibexSettingsScreen() {
           testId="vs-quality"
         />
       </Group>
+      <section className="rounded-3xl bg-surface px-4">
+        <h2 className="pt-4 text-sm font-medium text-text-secondary">Информация</h2>
+        {rows.map((label,i)=><button key={label} className="flex min-h-14 w-full items-center justify-between text-left" onClick={()=>select(i)}>{label}<RiArrowRightSLine/></button>)}
+      </section>
+      {info!==null&&<Sheet open title={rows[info]} onClose={()=>select(null)}>
+       {info===0?<p>{me.data?.person.name} · @{me.data?.person.handle}</p>:info===1?
+        <p>В демоверсии Match профиль, публикации, переписки и файлы хранятся на сервере. Для входа используется cookie браузера. Не отправляйте конфиденциальные данные.</p>:
+        <p>Версия для тестирования. После выхода или удаления cookie доступ по имени восстановить нельзя. Публикации и сообщения сохраняются.</p>}
+      </Sheet>}
     </div>
   );
 }

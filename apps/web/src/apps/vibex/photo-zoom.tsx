@@ -1,0 +1,51 @@
+import {useRef, useState, type PointerEvent} from "react"
+
+type Point={x:number,y:number}
+const origin={x:0,y:0,k:1}
+const clamp=(v:number,max:number)=>Math.min(max,Math.max(-max,v))
+const center=(a:Point,b=a)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
+const distance=(a:Point,b=a)=>Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))
+
+export function PhotoZoom({src,go}:{src:string;go:(d:number)=>void}){
+ const pointers=useRef(new Map<number,Point>()).current
+ const [pos,render]=useState(origin),current=useRef(origin)
+ const start=useRef({center:origin as Point,d:1,pos:origin,multi:false})
+ const tap=useRef({x:0,y:0,time:0})
+ const point=(e:PointerEvent<HTMLImageElement>)=>{
+  const r=e.currentTarget.parentElement!.getBoundingClientRect()
+  return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
+ }
+ function begin(multi:boolean){
+  const [a,b]=[...pointers.values()]
+  if(a)start.current={center:center(a,b),d:distance(a,b),pos:current.current,multi}
+ }
+ function move(img:HTMLImageElement,from:Point,to:Point,base:typeof origin,scale:number){
+  const k=Math.max(1,Math.min(scale,6)),ratio=k/base.k
+  const w=img.clientWidth,h=img.clientHeight,fit=Math.min(w/img.naturalWidth,h/img.naturalHeight)
+  const x=clamp(to.x-(from.x-base.x)*ratio,Math.max(0,(img.naturalWidth*fit*k-w)/2))
+  const y=clamp(to.y-(from.y-base.y)*ratio,Math.max(0,(img.naturalHeight*fit*k-h)/2))
+  render(current.current=k===1?origin:{x,y,k})
+ }
+ function end(e:PointerEvent<HTMLImageElement>){
+  if(!pointers.delete(e.pointerId))return
+  if(pointers.size)return begin(true)
+  const s=start.current,p=point(e)
+  if(s.multi||e.type==="pointercancel"){tap.current.time=0;return}
+  const dx=p.x-s.center.x,dy=p.y-s.center.y
+  if(s.pos.k===1&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3)return go(dx<0?1:-1)
+  if(distance(p,s.center)>10)return
+  const time=Date.now()
+  if(time-tap.current.time<330&&distance(tap.current,p)<32){
+   move(e.currentTarget,p,p,current.current,current.current.k>1?1:2.5)
+   tap.current.time=0
+  }else tap.current={...p,time}
+ }
+ return <img src={src} alt="" draggable={false} style={{touchAction:"none",transform:"translate3d("+pos.x+"px,"+pos.y+"px,0) scale("+pos.k+")",cursor:pos.k>1?"grab":"zoom-in",userSelect:"none",position:"relative",zIndex:1}}
+  onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e));begin(pointers.size>1)}}
+  onPointerMove={e=>{
+   if(!pointers.has(e.pointerId))return
+   pointers.set(e.pointerId,point(e))
+   const [a,b]=[...pointers.values()],s=start.current
+   if(a)move(e.currentTarget,s.center,center(a,b),s.pos,s.pos.k*distance(a,b)/s.d)
+  }} onPointerUp={end} onPointerCancel={end}/>
+}

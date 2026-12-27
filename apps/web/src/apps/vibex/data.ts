@@ -253,7 +253,7 @@ type MessagesData = InfiniteData<VibexPage<VibexMessageDto>>;
 
 export function useSendMessage(chatId: string) {
   return useMutation({
-    mutationFn: (v: { text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
+    mutationFn: (v: { poll?:import("@voidex/shared").PollDraft; text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
       api.post<VibexMessageDto>(`/api/vibex/chats/${chatId}/messages`, v),
     onSuccess: (msg) => {
       // Show it right away; the server event then refreshes every device.
@@ -448,6 +448,7 @@ function postPages(key: readonly unknown[], url: (cursor: string | null) => stri
     queryKey: key,
     enabled,
     initialPageParam: null as string | null,
+    refetchInterval: 15000,
     queryFn: ({ pageParam }: { pageParam: string | null }) => api.get<VibexPage<VibexPostDto>>(url(pageParam)),
     getNextPageParam: (last: VibexPage<VibexPostDto>) => last.next,
     // Other people's changes (deleted posts, new reposts) don't arrive as events: refresh on every visit.
@@ -526,7 +527,7 @@ export function usePostAction() {
 
 export function useCreatePost() {
   return useMutation({
-    mutationFn: (v: { text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
+    mutationFn: (v: { poll?:import("@voidex/shared").PollDraft|null; publishAt?:number|null; text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vk.feed });
       void queryClient.invalidateQueries({ queryKey: vk.posts });

@@ -1,3 +1,4 @@
+import {PhotoZoom} from "./photo-zoom"
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
@@ -289,7 +290,7 @@ export function PostVideo({ file, onOpen, autoplay, style, className }: { file: 
  * share the first one's frame, so nothing jumps while going through them. Only three slides exist in
  * the page at any time. A tap opens the viewer (the whole file) on that item.
  */
-export function MediaGrid({ media, className }: { media: VibexFileDto[]; className?: string }) {
+export function MediaGrid({ media, className, actions }: { actions?: React.ReactNode; media: VibexFileDto[]; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const autoplay = useVibexMe().data?.settings.media.autoplay ?? true;
   const items = media.filter((m) => m.kind === "image" || m.kind === "video");
@@ -309,7 +310,7 @@ export function MediaGrid({ media, className }: { media: VibexFileDto[]; classNa
       ) : (
         <MediaCarousel items={items} onOpen={setOpen} autoplay={autoplay} className={className} shape={shape} />
       )}
-      <Lightbox files={items} index={open} onIndex={setOpen} />
+      <Lightbox actions={actions} files={items} index={open} onIndex={setOpen} />
     </>
   );
 }
@@ -447,7 +448,7 @@ export function PostFiles({ media, className }: { media: VibexFileDto[]; classNa
  *   PC     arrow buttons and keyboard ← →, Esc closes
  * No author caption over the picture — the context (post, profile) is known.
  */
-export function Lightbox({ files, index, onIndex }: { files: VibexFileDto[]; index: number | null; onIndex: (i: number | null) => void }) {
+export function Lightbox({ files, index, onIndex, actions }: { actions?:React.ReactNode; files: VibexFileDto[]; index: number | null; onIndex: (i: number | null) => void }) {
   const t = useT();
   const file = index === null ? null : files[index];
   const { data: src } = useFileUrl(file?.id ?? null);
@@ -480,15 +481,16 @@ export function Lightbox({ files, index, onIndex }: { files: VibexFileDto[]; ind
           role="dialog"
           aria-modal="true"
           aria-label={t("vibex.media.viewer")}
-          data-testid="vibex-lightbox"
+          data-testid="vibex-lightbox" data-gesture-owner="viewer" data-album={!!actions||undefined}
           data-index={index}
         >
+          {actions&&file.kind==="image"&&src&&<img src={src} alt="" className="absolute size-full scale-125 object-cover opacity-40 blur-3xl"/>}
           <motion.div
             key={file.id}
             className="flex max-h-[88dvh] max-w-[94vw] touch-pan-y items-center justify-center"
             initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            drag={files.length > 1 ? "x" : false}
+            drag={files.length > 1 && !(actions&&file.kind==="image") ? "x" : false}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.6}
             onDragEnd={(_, info) => {
@@ -503,7 +505,7 @@ export function Lightbox({ files, index, onIndex }: { files: VibexFileDto[]; ind
             ) : file.kind === "video" ? (
               <video src={src} className="max-h-[88dvh] max-w-[94vw] rounded-xl shadow-window" controls playsInline autoPlay={autoplay} data-testid="vibex-lightbox-video" />
             ) : (
-              <img src={src} alt="" className="pointer-events-none max-h-[88dvh] max-w-[94vw] rounded-xl object-contain shadow-window" draggable={false} />
+              actions?<PhotoZoom key={file.id} src={src} go={go}/>:<img src={src} alt="" className="pointer-events-none max-h-[88dvh] max-w-[94vw] rounded-xl object-contain shadow-window" draggable={false} />
             )}
           </motion.div>
           <div className="absolute right-3 top-[max(var(--safe-top),12px)] flex gap-2">
@@ -521,9 +523,10 @@ export function Lightbox({ files, index, onIndex }: { files: VibexFileDto[]; ind
               <RiCloseLine className="size-6" />
             </button>
           </div>
-          {files.length > 1 && (
+          {actions&&<div className="photo-actions" onClick={e=>{e.stopPropagation();if((e.target as Element).closest('[data-testid=post-share],[data-testid=post-comment]'))onIndex(null)}}>{actions}</div>}
+          {(files.length>1||actions) && (
             <>
-              <span className="absolute bottom-[max(var(--safe-bottom),16px)] rounded-full bg-white/12 px-3 py-1 text-[13px] text-white/85">
+              <span className="photo-number absolute bottom-[max(var(--safe-bottom),16px)] rounded-full bg-white/12 px-3 py-1 text-[13px] text-white/85">
                 {index! + 1} / {files.length}
               </span>
               <button

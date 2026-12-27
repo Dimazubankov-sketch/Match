@@ -119,7 +119,7 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
             className="flex size-10 items-center justify-center rounded-full text-text transition hover:bg-surface-hover"
             data-testid="vibex-accounts-open"
           >
-            <AccountPlusIcon className="size-[26px]" />
+            <AccountPlusIcon className="size-[26px] text-text-secondary" />
           </button>
         ) : (
           <button

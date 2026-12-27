@@ -8,3 +8,54 @@ if(map.get("demo.json").json().users.length)throw Error("legacy profiles survive
 const home=await fetch('https://match.test/')
 if(!(await home.text()).includes('Match'))throw Error('missing home')
 await import('./test.mjs')
+
+// Isolate the poll and scheduling checks from the other scenarios.
+{
+ const {default:assert}=await import("node:assert/strict")
+ const register=async name=>{
+  const call=(path,body,headers={},method=body?"POST":"GET")=>fetch("https://match.test/api/vibex/"+path,{method,headers:{...(body?{"content-type":"application/json"}:{}),...headers},body:JSON.stringify(body)})
+  const r=await call("auth/demo",{name,handle:name})
+  const p=await r.json()
+  assert.ok(p.sessionId)
+  return {id:p.profileId,async run(path,body,status=200,method){
+   const result=await call(path,body,{cookie:r.headers.get("set-cookie").split(";")[0],"x-vibex-session":p.sessionId},method)
+   assert.equal(result.status,status,path)
+   return result.json()
+  }}
+ }
+ const a=await register("PollOwner"),b=await register("PollMember"),c=await register("PollFriend")
+ const poll={minutes:10080,options:[{label:"Да"},{label:"Нет"}]}
+ const text="Продолжим?"
+ assert.equal((await a.run("profile",{bio:"1\n2\n3\n4\n5\n6"},200,"PATCH")).bio,"1\n2\n3\n4\n5")
+ const group=await a.run("groups",{title:"Опросы",memberIds:[b.id]})
+ const g="chats/"+group.id
+ await b.run(g+"/manage",{action:"addMany",ids:[c.id]},403)
+ assert.equal((await a.run(g+"/manage",{action:"addMany",ids:[c.id,c.id]})).group.members.length,3)
+ const d=await a.run("chats/direct",{userId:b.id})
+ await a.run("chats/"+d.id+"/messages",{text,poll},403)
+ const msg=await a.run(g+"/messages",{text,poll})
+ const vote=g+"/vote/"+msg.id
+ assert.deepEqual((await b.run(vote,{choice:0})).counts,[1,0])
+ await b.run(vote,{choice:1},400)
+ assert.deepEqual((await b.run(vote,{choice:null})).counts,[0,0])
+ await b.run(vote,{choice:1})
+ const result=(await c.run(g+"/messages")).items[0].poll
+ assert.equal(result.choice,null)
+ assert.deepEqual(result.counts,[0,1])
+ await a.run("posts",{text,poll:{...poll,minutes:10081}},400)
+ await a.run("posts",{text,publishAt:Date.now()-1},400)
+ const publishAt=Date.now()+60000
+ const post=await a.run("posts",{text,poll:{...poll,minutes:1},publishAt})
+ const path="posts/"+post.id
+ await b.run(path,undefined,404)
+ const clock=Date.now
+ try{
+  Date.now=()=>publishAt+1
+  assert.equal((await b.run(path)).poll.endsAt,publishAt+60000)
+  assert.equal((await b.run(path+"/vote",{choice:1})).choice,1)
+  Date.now=()=>publishAt+60001
+  await b.run(path+"/vote",{choice:null},409)
+  assert.equal((await a.run("feed")).items.filter(p=>p.id===post.id).length,1)
+ }finally{Date.now=clock}
+ console.log("Bio, group invitations, anonymous polls, cancellation, scheduling and expiry OK")
+}

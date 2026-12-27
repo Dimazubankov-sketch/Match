@@ -277,6 +277,7 @@ export function GroupInfoSheet({ chat, open, onClose }: { chat: VibexChatDto; op
   const [title, setTitle] = useState(g.title);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [adding,setAdding]=useState(false),[picked,pick]=useState<string[]>([]),[query,search]=useState("")
   const [confirmLeave, setConfirmLeave] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -349,6 +350,18 @@ export function GroupInfoSheet({ chat, open, onClose }: { chat: VibexChatDto; op
         )}
       </div>
       <div className="mt-5 px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-text-tertiary">{t("vibex.group.members", { n: g.members.length })}</div>
+      {owner&&<button className="w-full py-3 text-left font-medium text-primary" onClick={()=>{search("");pick([]);setAdding(true)}}>＋ Добавить участника</button>}
+      {adding&&<Sheet top open onClose={()=>setAdding(false)} title="Добавить">
+        <input type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Поиск контактов или пользователей" className="mb-4 h-11 w-full rounded-full bg-surface-secondary px-4"/>
+        <Candidates query={query} skip={g.members} picked={picked} toggle={id=>pick(prev=>prev.includes(id)?prev.filter(n=>n!==id):[...prev,id])}/>
+        <Button disabled={saving||!picked.length||picked.length+g.members.length>50} onClick={async()=>{
+         setSaving(true)
+         try{
+          apply(await api.post<VibexChatDto>("/api/vibex/groups/"+chat.id+"/manage",{action:"addMany",ids:picked}))
+          setAdding(false)
+         }catch{toast({title:"Не удалось добавить участников",tone:"danger"})}finally{setSaving(false)}
+        }}><RiCheckLine/>Добавить ({picked.length})</Button>
+      </Sheet>}
       <div className="flex flex-col" data-testid="group-members">
         {g.members.map((m, i) => (
           <button
@@ -390,4 +403,25 @@ export function GroupInfoSheet({ chat, open, onClose }: { chat: VibexChatDto; op
       />
     </Sheet>
   );
+}
+
+function Candidates({query,skip,picked,toggle}:{query:string;skip:VibexPersonDto[];picked:string[];toggle:(id:string)=>void}){
+ const chats=useChats(),people=usePeople(query)
+ const contacts=new Map<string,VibexPersonDto>()
+ for(const c of chats.data||[])if(c.peer&&c.lastMessage)contacts.set(c.peer.id,c.peer)
+ if(query.trim())for(const p of people.data||[])if(!contacts.has(p.id))contacts.set(p.id,p)
+ const list=[...contacts.values()].filter(p=>!skip.some(x=>x.id===p.id)&&(p.name+" "+p.address).toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name,"ru"))
+ const letter=(p:VibexPersonDto)=>p.name[0]?.toUpperCase()||"#"
+ return <div className="gp-contacts">
+  {!list.length&&(chats.isPending||query&&people.isFetching?<Spinner/>:<p className="p-4 text-text-secondary">{query?"Никого не нашли":"Нет новых контактов. Найдите человека по имени или @нику."}</p>)}
+  {list.map((p,i)=><div key={p.id}>
+   {(!i||letter(list[i-1]!)!==letter(p))&&<small id={"people-"+letter(p)} className="pl-3 text-text-secondary">{letter(p)}</small>}
+   <button className="gp-row" aria-pressed={picked.includes(p.id)} onClick={()=>toggle(p.id)}>
+    <span className={"size-6 shrink-0 rounded-full border border-border "+(picked.includes(p.id)?"bg-primary text-white":"")}>{picked.includes(p.id)&&<RiCheckLine size={21}/>}</span>
+    <Avatar name={p.name} userId={p.id} version={p.avatarVersion} size={40}/>
+    <span className="min-w-0 truncate">{p.name}<small className="block">{p.presence?.state==="online"?"в сети":p.address}</small></span>
+   </button>
+  </div>)}
+  <aside>{[...new Set(list.map(letter))].map(l=><button key={l} onClick={()=>document.getElementById("people-"+l)?.scrollIntoView({block:"center"})}>{l}</button>)}</aside>
+ </div>
 }

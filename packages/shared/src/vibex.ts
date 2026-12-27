@@ -72,7 +72,11 @@ export interface VibexFileDto {
   kind: "image" | "video" | "audio" | "file";
 }
 
+export type PollDraft = {minutes:number; options:{label:string;photo?:VibexFileDto;busy?:boolean}[]}
+export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];choice:number|null}
+
 export interface VibexPostDto {
+  poll?: PollResult;
   id: string;
   kind: "post" | "repost";
   author: VibexPersonDto;
@@ -99,6 +103,7 @@ export interface VibexPostDto {
 }
 
 export interface VibexMessageDto {
+  poll?:PollResult;
   id: string;
   conversationId: string;
   senderId: string;
