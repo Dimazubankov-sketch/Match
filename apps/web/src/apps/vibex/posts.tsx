@@ -2,10 +2,13 @@ import {RiArticleLine} from "@remixicon/react"
 import {ArticleCard,ArticleLibrary} from "./articles"
 import type {ArticleDraft} from "@voidex/shared"
 import {RiFlagLine,RiFlagFill} from "@remixicon/react"
+import {useVibexMe} from './data'
 import {Badges,ContentNotices,type Notices} from "./content-notices"
 import {Poll,PollEditor,ready,newPoll} from "./poll"
 import {Schedule} from "./schedule"
 import {RiCalendarScheduleLine,RiListRadio} from "@remixicon/react"
+import {Mentions,highlighted} from "./mentions"
+import {RiAddCircleLine} from "@remixicon/react"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -105,7 +108,7 @@ function PostText({ post }: { post: VibexPostDto }) {
   return (
     <div className="px-4 pb-3">
       <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-text" data-selectable data-testid="post-text">
-        {shown ?? post.text}
+        {highlighted(shown ?? post.text)}
       </p>
       {canTranslate && (
         <button type="button" onClick={toggle} disabled={busy} className="mt-1 text-[14px] font-medium text-primary hover:underline disabled:opacity-60" data-testid="post-translate">
@@ -185,7 +188,7 @@ export function PostActions({ post }: { post: VibexPostDto }) {
   const share = useVibex((s) => s.share);
   const comment = useVibex((s) => s.openComments);
   return (
-    <div className="flex h-[52px] items-center gap-1 border-t px-2" data-testid="post-actions">
+    <div className="flex h-[52px] items-center gap-1 px-2" data-testid="post-actions">
       <div className="flex min-w-0 flex-[3] items-center gap-1">
         <ActionButton
           icon={
@@ -211,15 +214,12 @@ export function PostActions({ post }: { post: VibexPostDto }) {
           testId="post-share"
         />
       </div>
-      <span
-        className="ml-1 flex shrink-0 items-center gap-1 border-l pl-3 pr-2 text-[13px] tabular-nums text-text-tertiary"
-        aria-label={`${t("vibex.post.views")}: ${post.views ?? 0}`}
-        title={t("vibex.post.views")}
-        data-testid="post-views"
-      >
-        <RiEyeLine className="size-4" aria-hidden />
-        {formatCount(post.views ?? 0)}
-      </span>
+      <button type="button" data-testid="post-bookmark" aria-pressed={post.bookmarked}
+        aria-label={t(post.bookmarked?"vibex.post.unbookmark":"vibex.post.bookmark")}
+        className="grid h-10 flex-1 place-items-center rounded-xl text-text-secondary transition active:scale-90 aria-pressed:text-primary"
+        onClick={()=>action.mutate({post,action:post.bookmarked?"unbookmark":"bookmark"})}>
+        {post.bookmarked?<RiBookmarkFill className="size-5"/>:<RiBookmarkLine className="size-5"/>}
+      </button>
     </div>
   );
 }
@@ -248,12 +248,6 @@ export function PostMenu({ post, wrapper }: { post: VibexPostDto; wrapper?: Vibe
         void navigator.clipboard?.writeText(postLink(post.id)).catch(() => undefined);
         toast({ title: t("vibex.share.copied"), tone: "success" });
       },
-    },
-    {
-      id: "bookmark",
-      label: post.bookmarked ? t("vibex.post.unbookmark") : t("vibex.post.bookmark"),
-      icon: post.bookmarked ? <RiBookmarkFill className="size-5" /> : <RiBookmarkLine className="size-5" />,
-      onSelect: () => action.mutate({ post, action: post.bookmarked ? "unbookmark" : "bookmark" }),
     },
   ];
   if (wrapper?.mine) {
@@ -304,6 +298,7 @@ export function PostMenu({ post, wrapper }: { post: VibexPostDto; wrapper?: Vibe
 }
 
 function EditPostSheet({ post, onClose }: { post: VibexPostDto; onClose: () => void }) {
+  const maxText=useVibexMe().data?.person.premium?6000:VIBEX_POST_MAX
   const t = useT();
   const edit = useEditPost();
   const [text, setText] = useState(post.text);
@@ -338,7 +333,7 @@ function EditPostSheet({ post, onClose }: { post: VibexPostDto; onClose: () => v
       <textarea
         autoFocus
         value={text}
-        maxLength={VIBEX_POST_MAX}
+        maxLength={maxText}
         onChange={(e) => setText(e.target.value)}
         className="min-h-[140px] w-full resize-none bg-transparent text-[16px] leading-[1.45] outline-none"
         data-testid="post-edit-text"
@@ -404,7 +399,7 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
       {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-3 pb-3">
-          <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
+          <MediaGrid media={post.media} actions={<PostActions post={post} />} />
           <PostFiles media={post.media} />
         </div>
       )}
@@ -444,7 +439,7 @@ export function PostCard({ post }: { post: VibexPostDto }) {
       {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-3">
-          <MediaGrid media={post.media} actions={<PostActions post={post}/>}/>
+          <MediaGrid media={post.media} actions={<PostActions post={post} />} />
           <PostFiles media={post.media} />
         </div>
       )}
@@ -562,20 +557,24 @@ export function ComposerPrompt() {
   const me = useVibexSelf()!;
   const compose = useVibex((s) => s.compose);
   return (
-    <button
-      type="button"
-      onClick={() => compose(true)}
-      className="pressable flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left shadow-tile"
-      data-testid="composer-prompt"
-    >
-      <Avatar name={`${me.firstName} ${me.lastName}`} userId={me.id} version={me.avatarVersion} size={40} />
-      <span className="flex-1 text-[15px] text-text-tertiary">{t("vibex.composer.placeholder")}</span>
-      <RiImageAddLine className="size-5 text-text-tertiary" />
-    </button>
+    <div className="flex items-center gap-2.5 rounded-[22px] border border-border/60 bg-surface p-2.5 shadow-tile" data-testid="feed-composer">
+      <span className="shrink-0 rounded-full p-[3px] shadow-[0_0_0_1px_rgba(108,92,255,0.1),0_6px_16px_-8px_rgba(80,60,200,0.55)]">
+        <Avatar name={`${me.firstName} ${me.lastName}`} userId={me.id} version={me.avatarVersion} size={38} />
+      </span>
+      <button type="button" onClick={() => compose(true)} className="flex h-12 min-w-0 flex-1 items-center rounded-[16px] bg-surface-secondary px-4 text-left text-[15px] text-text-tertiary transition hover:bg-surface-hover" data-testid="composer-prompt">
+        <span className="truncate">{t("vibex.composer.placeholder")}</span>
+      </button>
+      <span className="h-7 w-px shrink-0 bg-border" aria-hidden />
+      <button type="button" onClick={() => compose(true)} aria-label={t("vibex.newPost")} title={t("vibex.newPost")} className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-secondary transition hover:bg-surface-hover" data-testid="feed-composer-new">
+        <RiAddCircleLine className="size-7" />
+      </button>
+    </div>
   );
 }
 
 export function PostComposer() {
+  const pro=useVibexMe().data?.person.premium
+  const maxText=pro?6000:VIBEX_POST_MAX
   const t = useT();
   const open = useVibex((s) => s.composing);
   const compose = useVibex((s) => s.compose);
@@ -612,6 +611,7 @@ export function PostComposer() {
   const add = async (files: FileList | File[] | null, purpose: "post" | "postfile" = "post") => {
     if (!files) return;
     const list = [...files].slice(0, room);
+    if([...list,...media,...docs,...pending.map(a=>a.file)].reduce((s,f)=>s+f.size,0)>(pro?4:1)*1024**3){toast({title:"За раз можно загрузить до "+(pro?4:1)+" ГБ"});return}
     for (const file of list) {
       const bad = checkVibexFile(file, purpose);
       if (bad) {
@@ -635,7 +635,7 @@ export function PostComposer() {
   const publish = async (when=publishAt) => {
     try {
       if(when&&when<=Date.now())return showCalendar(true)
-      await create.mutateAsync({ articleId:article?.id,articleRevision:article?.revision,...notices,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
+      await create.mutateAsync({ articleId:article?.id,articleRevision:article?.revision,...notices,paid:!!pro&&notices.paid,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
       if(when)toast({title:"Запланировано на "+new Date(when).toLocaleString("ru")})
       reset();
       compose(false);
@@ -697,7 +697,7 @@ export function PostComposer() {
             testId="post-files-source"
           />
           <span className="flex-1 self-center text-[12px] tabular-nums text-text-tertiary">
-            {text.length > VIBEX_POST_MAX - 200 ? `${text.length} / ${VIBEX_POST_MAX}` : ""}
+            {text.length > maxText - 200 ? `${text.length} / ${maxText}` : ""}
           </span>
           <Button onClick={()=>void publish()} disabled={!canPublish} loading={create.isPending} data-testid="composer-publish">
             {publishAt?"Запланировать":t("vibex.composer.publish")}
@@ -710,16 +710,17 @@ export function PostComposer() {
         <textarea
           autoFocus
           value={text}
-          maxLength={VIBEX_POST_MAX}
+          maxLength={maxText}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canPublish) void publish();
           }}
           placeholder={poll?"Задать вопрос…":t("vibex.composer.placeholder")}
           style={{minHeight:poll?60:120}} className="min-h-[120px] flex-1 resize-none bg-transparent pt-2 text-[16px] leading-[1.45] outline-none placeholder:text-text-tertiary"
-          data-testid="composer-text"
+          data-mention="post" data-testid="composer-text"
         />
       </div>
+      <Mentions field="post" value={text} change={setText}/>
       <div className="pl-12"><Badges value={notices}/></div>
       {noticeOpen&&<ContentNotices initial={notices} close={()=>showNotices(false)} save={value=>{mark(value);showNotices(false)}}/>}
       {article&&<div className="my-3 flex items-center gap-2 rounded-2xl border border-border p-3"><RiArticleLine className="shrink-0 text-primary"/><button onClick={()=>showArticles(true)} className="min-w-0 flex-1 truncate text-left">{article.title}</button><button aria-label="Открепить статью" onClick={()=>attach(null)}>✕</button></div>}

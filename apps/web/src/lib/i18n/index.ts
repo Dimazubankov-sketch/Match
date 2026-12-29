@@ -1,3 +1,4 @@
+import {regional,extra} from "./regional"
 import { create } from "zustand";
 import { DEFAULT_LANGUAGE, isLanguageCode, type LanguageCode } from "@voidex/shared";
 import { en, type MessageKey } from "./en";
@@ -20,12 +21,12 @@ export type TFunction = (key: MessageKey, vars?: Record<string, string | number>
 function detectLanguage(): LanguageCode {
   try {
     const saved = localStorage.getItem("vx.lang");
-    if (isLanguageCode(saved)) return saved;
+    if (saved&&Object.hasOwn(regional,saved)) return saved as LanguageCode;
   } catch {
     /* storage unavailable */
   }
   const nav = typeof navigator !== "undefined" ? navigator.language.slice(0, 2).toLowerCase() : "";
-  return isLanguageCode(nav) ? nav : DEFAULT_LANGUAGE;
+  return "ru";
 }
 
 interface I18nState {
@@ -38,7 +39,7 @@ interface I18nState {
  * the account's language (synced from the server) wins on every device.
  */
 export const useI18n = create<I18nState>((set) => ({
-  language: "ru",
+  language: detectLanguage(),
   setLanguage: (language) => {
     try {
       localStorage.setItem("vx.lang", language);
@@ -51,7 +52,7 @@ export const useI18n = create<I18nState>((set) => ({
 }));
 
 export function translate(language: LanguageCode, key: MessageKey, vars?: Record<string, string | number>): string {
-  const template = DICTIONARIES[language]?.[key] ?? en[key] ?? key;
+  const template = extra[language]?.[key] ?? DICTIONARIES[language]?.[key] ?? (extra[language] ? ru[key] : en[key]) ?? key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_, name: string) => (name in vars ? String(vars[name]) : `{${name}}`));
 }

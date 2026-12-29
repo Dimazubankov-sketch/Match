@@ -1,9 +1,14 @@
-import {Sheet} from "@/ui/overlays"
-import {RiFileTextLine} from "@remixicon/react"
 import {VibexAvatar as ForwardAvatar} from "@/brand/brand"
 import {createContext as makeJump,useContext as useJump} from "react"
 import {Poll,ChatPoll} from "./poll"
 import {RiListRadio} from "@remixicon/react"
+import {Mentions,highlighted} from "./mentions"
+import {RiFileTextLine} from "@remixicon/react"
+import {useDraft} from "./drafts"
+import {SendArrow} from "./send-arrow"
+import {BotRow,useInbox} from "./match-bot"
+import {api} from "@/lib/api"
+import {RiSearchLine} from "@remixicon/react"
 import {ChatEvent,useWallpaper} from "./appearance"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AnimatePresence, Reorder, motion, useDragControls, useReducedMotion } from "motion/react";
@@ -34,7 +39,7 @@ import { ATTACHMENT_ACCEPT } from "@/apps/mail/attachments";
 import { NotesFileCard } from "@/apps/notes/card";
 import { EmptyState, IconButton, Skeleton, Spinner } from "@/ui/controls";
 import { toast } from "@/ui/overlays";
-import { UploadCancelled, checkVibexFile, filesApi, markRead, uploadWithProgress, useChat, useChats, useEditMessage, useFileUrl, useMessages, useSendMessage, useSetPins } from "./data";
+import { checkVibexFile, filesApi, markRead, useChat, useChats, useEditMessage, useFileUrl, useMessages, useSendMessage, useSetPins } from "./data";
 import { FileChip, Lightbox } from "./media";
 import { VideoMessageGlyph, VoiceBubble } from "./media-bubbles";
 import { ForwardSheet, MessageMenu, SelectDot, SelectionBar, SwipeReplyIcon, useSwipeReply, type MessageMenuState } from "./message-actions";
@@ -47,10 +52,14 @@ import { markVisible, useVibex } from "./store";
 import { ChatAvatar, GroupInfoSheet, chatTitle } from "./groups";
 import { StoryHalo } from "./stories";
 import { MediaMosaic } from "./mosaic";
-import { AttachSourceSheet } from "@/os/share/attach-source";
+import {useUploads,useUploadCount} from "./upload-drafts"
+import {DraftMedia} from "./draft-media"
+import {RiAddLine,RiCameraLine,RiArrowDownLine} from "@remixicon/react"
 import { ChatHeader } from "./chat-header";
 import { ChatInfo } from "./chat-info";
 import { ChatTopPanel } from "./chat-top-panel";
+import {TaskList,TaskEditor,Shortcuts} from "./chat-tools"
+import {useVibexMe} from "./data"
 import { useVibexSelf } from "./vibex-session";
 import { PresenceDot } from "./presence";
 
@@ -63,6 +72,12 @@ const MOVE_TOLERANCE = 8;
 
 function Preview({ chat }: { chat: VibexChatDto }) {
   const t = useT();
+  const owner=useVibexSelf()?.id||""
+  const [draft]=useDraft(owner,chat.id)
+  const count=useUploadCount(owner,chat.id)
+  if(count&&!draft.trim())return <><b className="text-red-500 font-medium">{t("mail.draft")}</b> · Вложения ({count})</>
+  if(draft.trim())return <><b className="text-red-500 font-medium">{t("mail.draft")}</b>{!(chat as any).privacy&&" · "+draft}</>
+  if((chat as any).privacy)return <>Защищённый чат</>
   const m = chat.lastMessage;
   if (!m) return <span className="text-text-tertiary">{chat.group ? t("vibex.group.created") : t("vibex.chat.empty", { name: chat.peer?.firstName ?? "" })}</span>;
   if ((m as any).service) return <>{m.mine ? (m as any).offer ? "Вы изменили фон" : (m as any).acceptedOffer ? "Вы установили обои собеседника" : m.text : m.text}</>;
@@ -302,6 +317,9 @@ function swallowNextClick() {
     window.removeEventListener("click", stop, true);
     window.clearTimeout(timer);
   };
+  const clear=()=>window.setTimeout(done,0)
+  window.addEventListener("pointerup",clear,{once:true,capture:true})
+  window.addEventListener("pointerdown",done,{once:true,capture:true})
   window.addEventListener("click", stop, true);
   const timer = window.setTimeout(done, 700);
 }
@@ -427,7 +445,12 @@ export function ChatList({ actions, order, edit, category="all" }: { category?:s
   // While a new order is being saved, the list keeps showing it (no jump back and forth).
   const pinnedIds = (localOrder ?? serverPinned).filter((id) => serverPinned.includes(id));
   const byId = useMemo(() => new Map(list.map((c) => [c.id, c])), [list]);
-  const sections = useMemo(() => chatSections(list, order).filter((s) => s.key !== "pinned"), [list, order]);
+  const codeUntil=useInbox().data?.find(r=>r.mode==="bot")?.until
+  const sections = useMemo(() => {
+    const rows: Pick<VibexChatDto,"id"|"kind"|"lastMessageAt"|"pinnedPosition">[]=[...list]
+    if(!edit&&(category==="all"||category==="bot"))rows.push({id:"match-bot",kind:"direct",pinnedPosition:null,lastMessageAt:codeUntil?new Date(codeUntil-120000).toISOString():""})
+    return chatSections(rows,order).filter(s=>s.key!=="pinned")
+  },[list,order,!!edit,codeUntil,category]);
   const rowActions: ChatRowActions = { ...actions, pinnedIds };
   const editOf = (id: string): ChatRowEdit | undefined => (edit ? { selected: edit.selected.has(id), toggle: () => edit.toggle(id) } : undefined);
 
@@ -440,8 +463,7 @@ export function ChatList({ actions, order, edit, category="all" }: { category?:s
       </div>
     );
   }
-  if(category==="bot")return <div className="py-6 text-center text-text-secondary">Пока нет ботов</div>
-  if (!list.length) {
+  if (!list.length && (edit||category==="direct"||category==="group")) {
     return (
       <EmptyState
         icon={<RiSendPlaneFill className="size-7" />}
@@ -509,7 +531,7 @@ export function ChatList({ actions, order, edit, category="all" }: { category?:s
             {/* Update 6 · D4: «Беседы сверху» / «Личные сверху»: one line between the two groups, no labels. */}
             {i > 0 && <hr className="mx-3 my-1.5 border-0 border-t border-border" data-testid="chat-group-divider" />}
             {sec.items.map((c) => (
-              <ChatRow key={c.id} chat={c} actions={rowActions} edit={editOf(c.id)} />
+              c.id==="match-bot"?<BotRow key={c.id}/>:<ChatRow key={c.id} chat={byId.get(c.id)!} actions={rowActions} edit={editOf(c.id)} />
             ))}
           </section>
         ))}
@@ -608,14 +630,14 @@ function Bubble({
   const { selecting, selected, lifted } = actions;
   const openMenu = (deleting?: boolean) => actions.onMenu(msg, bubble.current ?? row.current!, deleting);
   // Phones: press and hold a message for its actions; a mouse uses the right click (and the hover buttons).
-  const hold = useHold({ onHold: (e) => e.pointerType !== "mouse" && !selecting && openMenu(), ms: 450 }).handlers;
+  const hold = useHold({ onHold: (e) => !selecting && openMenu(), ms: 385 }).handlers;
   // Step 2.10: swipe left to reply (players keep their own drags).
   const swipe = useSwipeReply(() => actions.onReply(msg), !selecting);
   // Step 2.12: photos / videos alone (no text, file, quote, author): the media group itself is the bubble,
   // without the coloured frame of a bubble around it; the time sits on the media.
   const mediaOnly = images.length > 0 && !msg.text && !files.length && !msg.notesCard && msg.sharedPost === undefined && msg.kind === "text" && !msg.replyTo && !msg.story && !msg.forwardedFrom && !author;
   const meta = (
-    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine&&!msg.poll ? "text-white/75" : "text-text-tertiary")}>
+    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine&&!msg.poll&&!msg.tasks ? "text-white/75" : "text-text-tertiary")}>
       {msg.editedAt && (
         <span className="mr-0.5" data-testid="message-edited">
           {t("vibex.msg.edited")}
@@ -650,7 +672,7 @@ function Bubble({
     </button>
   );
   const forwarded = msg.forwardedFrom && (
-    <div className={cx("min-w-0 px-2.5 pt-1.5 text-[13px]",mine&&!msg.poll?"text-white/90":"text-primary")} data-testid="message-forwarded">
+    <div className={cx("min-w-0 px-2.5 pt-1.5 text-[13px]",mine&&!msg.poll&&!msg.tasks?"text-white/90":"text-primary")} data-testid="message-forwarded">
       Переслано от
       <div className="flex items-center gap-1 font-semibold">
        <ForwardAvatar userId={msg.forwardedFrom.id} name={msg.forwardedFrom.name} version={msg.forwardedFrom.avatarVersion??0} size={16}/>
@@ -682,11 +704,12 @@ function Bubble({
     ) : (
       <div
         ref={bubble}
+        data-voice={msg.kind==="voice"||undefined}
         className={cx(
           "flex flex-col gap-1.5 overflow-hidden",
           // Step 2.12: with photos the bubble is as wide as they are and they reach its edges (no coloured frame).
           images.length > 0 ? "w-[min(84%,400px)] pb-0.5" : "max-w-[min(80%,520px)]",
-          msg.poll ? "w-[min(68vw,320px)] bg-surface text-text shadow-tile" : mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
+          (msg.poll||msg.tasks) ? "w-[min(68vw,320px)] bg-surface text-text shadow-tile" : mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
           "rounded-[18px]",
           tail && (mine ? "rounded-br-[6px]" : "rounded-bl-[6px]"),
         )}
@@ -700,7 +723,7 @@ function Bubble({
         {(msg.story || msg.replyTo) && (
           <div className={cx("flex flex-col gap-1.5", images.length > 0 && "px-1 pt-1")}>
             {msg.story && <StoryReplyRef story={msg.story} mine={mine} />}
-            {msg.replyTo && <ReplyQuote reply={msg.replyTo} mine={mine&&!msg.poll} nameOf={nameOf} />}
+            {msg.replyTo && <ReplyQuote reply={msg.replyTo} mine={mine&&!msg.poll&&!msg.tasks} nameOf={nameOf} />}
           </div>
         )}
         {msg.kind === "voice" && msg.files[0] && <VoiceBubble file={msg.files[0]} durationMs={msg.durationMs} mine={mine} playback={{ chatId: msg.conversationId, messageId: msg.id, senderName: nameOf(msg.senderId) }} />}
@@ -726,14 +749,14 @@ function Bubble({
             {msg.sharedPost ? <NestedPost post={msg.sharedPost} /> : <UnavailablePost className="bg-surface" />}
           </div>
         )}
-        {msg.poll?<div className="min-w-0 pb-1.5">
+        {msg.tasks?<><TaskList msg={msg}/><div className="flex px-3 pb-2">{meta}</div></>:msg.poll?<div className="min-w-0 pb-1.5">
           <div className="whitespace-pre-wrap px-2.5 pt-1.5 text-[16px] font-semibold leading-tight [overflow-wrap:anywhere]">{msg.text}</div>
           <Poll chat poll={msg.poll} url={"/api/vibex/chats/"+msg.conversationId+"/vote/"+msg.id}/>
           <div className="flex px-2.5">{meta}</div>
         </div>:<div className="flex items-end gap-2 px-3 pb-[5px] pt-[6px]">
           {msg.text && (
             <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[15px] leading-[1.36]" data-selectable={!selecting || undefined}>
-              {msg.text}
+              {highlighted(msg.text)}
             </p>
           )}
           {meta}
@@ -744,7 +767,7 @@ function Bubble({
   return (
     <div
       ref={row}
-      className={cx("group relative flex w-full items-center gap-1", lifted && "z-[31]", selecting && "cursor-pointer rounded-2xl", selected && "bg-primary/[0.08]")}
+      className={cx("group relative flex w-full items-center gap-1", lifted && "opacity-0", selecting && "cursor-pointer rounded-2xl", selected && "bg-primary/[0.08]")}
       data-testid="message"
       data-message-id={msg.id}
       data-mine={mine}
@@ -785,6 +808,7 @@ function Bubble({
         {deleteButton}
         {mine && replyButton}
         {body}
+        {!!(msg as any).reactions?.length&&<span className="reaction-badge">{[...new Set<string>((msg as any).reactions)].join("")} {(msg as any).reactions.length}</span>}
         {!mine && replyButton}
       </motion.div>
       <SwipeReplyIcon progress={swipe.icon} />
@@ -833,10 +857,20 @@ interface ListActions {
 
 const NO_ACTIONS: ListActions = { onReply: () => undefined, onMenu: () => undefined, selection: null, onToggle: () => undefined, menuId: null };
 
+function ServiceItem({m,open,lifted}:any){
+ const el=useRef<HTMLDivElement>(null)
+ const show=()=>open(m,el.current,true)
+ const hold=useHold({onHold:show,ms:385})
+ return <div ref={el} {...hold.handlers} style={{opacity:lifted?0:1}} className="mx-auto w-fit max-w-full select-none" onContextMenu={e=>{e.preventDefault();show()}} onKeyDown={e=>{if(e.key==="Enter")show()}} tabIndex={0}><ChatEvent m={m}/></div>
+}
+
 function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: VibexChatDto; actions?: ListActions; preview?: boolean }) {
   const t = useT();
   const lang = useLanguage();
   const q = useMessages(chat.id);
+  const history=useRef<HTMLDivElement>(null)
+  const [away,jump]=useState(false)
+  const reduced=useReducedMotion()
   const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
   const top = useRef<HTMLDivElement>(null);
   const nameOf = useNameOf(chat);
@@ -865,7 +899,7 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
       </div>
     );
   }
-  if (!items.length) {
+  if (!items.length && (preview||!chat.typing?.length)) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-text-tertiary">
         <ChatAvatar chat={chat} size={72} />
@@ -875,14 +909,19 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
   }
   // Rendered bottom-up (column-reverse keeps the newest at the bottom without scroll math).
   return (
-    // Step 2.10: the preview scrolls too (its own wrapper keeps every message control inert, see PreviewScroller).
-    <div
+    <>
+    <div ref={history} onScroll={preview?undefined:e=>jump(e.currentTarget.scrollTop < -70)}
       className="scroll-area flex flex-1 flex-col-reverse gap-[3px] overflow-x-hidden px-2.5 pb-2 sm:px-5"
-      style={{ paddingTop: preview ? 12 : "calc(var(--chat-top, 0px) + 10px)" }}
+      style={{ paddingBottom:preview?8:"calc(var(--composer-height,0px) + 6px)", paddingTop: preview ? 64 : "calc(var(--chat-top, 0px) + 10px)" }}
+      data-no-copy={(chat.privacy||chat.group?.noCopy)||undefined} onCopy={e=>{if((chat.privacy||chat.group?.noCopy))e.preventDefault()}}
       data-testid={preview ? "preview-messages" : "messages"}
     >
+      {!preview&&!!chat.typing?.length&&<div className="typing-wrap" role="status">
+        {chat.group&&<small>{chat.typing.join(", ")} {chat.typing.length>1?"печатают":"печатает"}</small>}
+        <span aria-label="Печатает"><i/><i/><i/></span>
+      </div>}
       {items.map((m, i) => {
-        if ((m as any).service) return <ChatEvent key={m.id} m={m}/>;
+        if ((m as any).service) return <ServiceItem key={m.id} m={m} open={actions.onMenu} lifted={actions.menuId===m.id}/>;
         const older = items[i + 1];
         const newer = items[i - 1];
         const tail = !newer || newer.mine !== m.mine || dayKey(newer.createdAt) !== dayKey(m.createdAt);
@@ -916,14 +955,18 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
         {q.isFetchingNextPage && <Spinner />}
       </div>
     </div>
+    <AnimatePresence>{away&&!preview&&!actions.selection&&<motion.button type="button" className="chat-latest" aria-label="К последним сообщениям"
+      initial={{opacity:0,scale:.65}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:.65}} transition={{duration:reduced?0:.18}}
+      onPointerDown={e=>e.preventDefault()} onClick={()=>history.current?.scrollTo({top:0,behavior:reduced?"instant":"smooth"})}><RiArrowDownLine size={20}/></motion.button>}</AnimatePresence>
+    </>
   );
 }
 
-/**
- * Step 2.11: an attachment in the composer: shown at once from the device
- * (object URL), uploaded with real progress, cancellable (AbortController).
- */
-type Attachment = { key: string; file: File; url: string | null; kind: "image" | "video" | "file"; progress: number; ctl: AbortController; dto: VibexFileDto | null };
+function NoteCorner({collapse=false}:{collapse?:boolean}){
+ return <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+  <path d={collapse?"M4 14h6v6M14 4v6h6":"M4 14v6h6M14 4h6v6"}/>
+ </svg>
+}
 
 function MessageComposer({
   group,
@@ -947,37 +990,53 @@ function MessageComposer({
   const ff = useFormFactor();
   const me = useVibexSelf()!;
   const send = useSendMessage(chatId);
-  const [polling,setPolling]=useState(false),[notebook,setNotebook]=useState(false)
+  const pro=useVibexMe().data?.person.premium
+  const [tasks,composeTasks]=useState(false)
+  const [polling,setPolling]=useState(false)
   // Step 2.9: one button for voice and video circles (a tap switches; hold to record).
   const [recMode, setRecMode] = useState<RecordKind>("voice");
   const recControl = useRef<((kind: RecordKind) => void) | null>(null);
+  const composer=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const el=composer.current,parent=el?.parentElement;
+    if(!el||!parent)return;
+    const measure=()=>parent.style.setProperty("--composer-height",el.offsetHeight+"px");
+    const observer=new ResizeObserver(measure);
+    measure();observer.observe(el);
+    return ()=>{observer.disconnect();parent.style.removeProperty("--composer-height")}
+  },[]);
   const [row, setRow] = useState<HTMLDivElement | null>(null);
-  const [text, setText] = useState("");
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const files = attachments.flatMap((a) => (a.dto ? [a.dto] : []));
-  const pending = attachments.filter((a) => !a.dto);
-  const live = useRef<Attachment[]>([]);
-  live.current = attachments;
-  // Leaving the chat: uploads stop, previews are freed, uploaded but unsent files are discarded (nothing left behind).
-  useEffect(
-    () => () => {
-      for (const a of live.current) {
-        a.ctl.abort();
-        if (a.url) URL.revokeObjectURL(a.url);
-        if (a.dto) void filesApi.discard(a.dto.id).catch(() => undefined);
-      }
-    },
-    [],
-  );
-  const patch = (key: string, p: Partial<Attachment>) => setAttachments((list) => list.map((a) => (a.key === key ? { ...a, ...p } : a)));
-  const removeAttachment = (key: string) => {
-    const a = live.current.find((x) => x.key === key);
-    if (!a) return;
-    a.ctl.abort();
-    if (a.url) URL.revokeObjectURL(a.url);
-    if (a.dto) void filesApi.discard(a.dto.id).catch(() => undefined);
-    setAttachments((list) => list.filter((x) => x.key !== key));
-  };
+  const [saved,saveDraft]=useDraft(me.id,chatId)
+  const [text, setText] = useState(saved)
+  const lastSignal=useRef(0)
+  const signal=(active:boolean)=>{
+    if(active?Date.now()-lastSignal.current<1750:!lastSignal.current)return
+    lastSignal.current=active?Date.now():0
+    void api.post("/api/vibex/chats/"+chatId+"/typing",{active}).catch(()=>{})
+  }
+  useEffect(()=>()=>signal(false),[chatId])
+  const changeText=(value:string)=>{setText(value);if(!editing){saveDraft(value);signal(!!value.trim())}}
+  const {draft:uploads,items:attachments,loading,stage}=useUploads(me.id,chatId)
+  const locked=stage!=="idle"
+  useEffect(()=>{if(!editing)setText(saved)},[saved])
+  const past=useRef<string[]>([]),future=useRef<string[]>([])
+  const [,refresh]=useState(0)
+  function writeNote(next:string){
+    if(next===text)return
+    past.current.push(text)
+    if(past.current.length>200)past.current.shift()
+    future.current=[]
+    changeText(next)
+  }
+  function travel(undo:boolean){
+    const from=undo?past:future,to=undo?future:past
+    const value=from.current.pop()
+    if(value===undefined)return
+    to.current.push(text)
+    changeText(value)
+    editor.current?.focus({preventScroll:true})
+  }
+  const camera=useRef<HTMLInputElement>(null),photos=useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const edit = useEditMessage(chatId);
@@ -996,40 +1055,87 @@ function MessageComposer({
     setText(restore ? draft.current : "");
   };
 
-  useLayoutEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.style.height = "0px";
-    el.style.height = `${Math.min(160, el.scrollHeight)}px`;
-  }, [text]);
+  const mirror=useRef<HTMLDivElement>(null)
+  const notes=useRef<HTMLDialogElement>(null)
+  const editor=useRef<HTMLTextAreaElement>(null)
+  const [expandable,expand]=useState(false)
+  useLayoutEffect(()=>{
+    const el=area.current,copy=mirror.current
+    if(!el||!copy)return
+    const measure=()=>{
+      const h=copy.offsetHeight
+      expand(h>2.5*parseFloat(getComputedStyle(el).lineHeight))
+      el.style.height=Math.min(195,Math.max(40,(copy.nextElementSibling as HTMLElement).offsetHeight+18))+"px"
+      if(el.scrollHeight>el.clientHeight&&document.activeElement===el&&el.selectionEnd===el.value.length)el.scrollTop=el.scrollHeight
+    }
+    measure()
+    const ro=new ResizeObserver(measure)
+    ro.observe(copy);ro.observe(copy.nextElementSibling!)
+    return ()=>ro.disconnect()
+  },[text,expandable,attachments.length])
+  const reduced=useReducedMotion()
+  const noteDrag=useRef<number|null>(null)
+  const transfer=(open:boolean)=>{
+    const sheet=notes.current!,rect=composer.current!.getBoundingClientRect()
+    if(sheet.getAnimations().some(a=>a.playState==="running")&&!open)sheet.getAnimations().forEach(a=>a.finish())
+    const animate=(enter:boolean)=>{
+      const dy=Math.max(0,rect.top-sheet.getBoundingClientRect().top)
+      const small={transform:"translateY("+dy+"px) scale(.94)",opacity:.4}
+      const large={transform:"translateY(0) scale(1)",opacity:1}
+      return sheet.animate(enter?[small,large]:[large,small],{duration:reduced?0:enter?290:195,easing:"cubic-bezier(.2,.8,.22,1)"})
+    }
+    const from=open?area.current!:editor.current!,to=open?editor.current!:area.current!
+    const {selectionStart,selectionEnd}=from
+    const focus=()=>{
+      to.focus({preventScroll:true})
+      to.setSelectionRange(selectionStart,selectionEnd)
+      if(selectionEnd===to.value.length)to.scrollTop=to.scrollHeight
+    }
+    if(open){past.current=[];future.current=[];refresh(x=>x+1);sheet.showModal();focus();animate(true)}
+    else{
+      const close=()=>{sheet.close();focus()}
+      if(reduced)close()
+      else animate(false).onfinish=close
+    }
+  }
+  useEffect(()=>{
+    const v=window.visualViewport
+    if(!v)return
+    const sync=()=>{
+      if(notes.current){
+        const inset=Math.max(12,Math.min(60,v.height*.1))
+        notes.current.style.height=(v.height-inset)+"px"
+        notes.current.style.top=(v.offsetTop+inset)+"px"
+      }
+    }
+    sync()
+    v.addEventListener("resize",sync)
+    v.addEventListener("scroll",sync)
+    return ()=>{v.removeEventListener("resize",sync);v.removeEventListener("scroll",sync)}
+  },[])
 
   const [chooser, setChooser] = useState(false);
+  const pickFiles=(e:React.ChangeEvent<HTMLInputElement>)=>{
+    add(e.target.files)
+    e.target.value=""
+    area.current?.focus({preventScroll:true})
+  }
   const add = (list: FileList | File[] | null) => {
-    if (!list) return;
-    for (const file of [...list].slice(0, Math.max(0, VIBEX_FILES_MAX - live.current.length))) {
+    if(!list||send.isPending||loading||locked)return;
+    if([...list,...attachments.map(a=>a.file)].reduce((s,f)=>s+f.size,0)>(pro?4:1)*1024**3){toast({title:"За раз можно загрузить до "+(pro?4:1)+" ГБ"});return}
+    if(list.length+attachments.length>VIBEX_FILES_MAX)toast({title:"Можно прикрепить до "+VIBEX_FILES_MAX+" файлов"})
+    for (const file of [...list].slice(0, Math.max(0, VIBEX_FILES_MAX - attachments.length))) {
       const bad = checkVibexFile(file, "message");
       if (bad) {
-        toast({ title: t(`error.${bad}`), body: file.name, tone: "danger" });
+        toast({ title: bad==="attachment_too_large"?"Лимит загрузки — "+(pro?4:1)+" ГБ":t(`error.${bad}`), body: file.name, tone: "danger" });
         continue;
       }
       const mime = file.type || "";
       const kind = mime.startsWith("image/") ? "image" : mime.startsWith("video/") ? "video" : "file";
-      const a: Attachment = { key: `${file.name}-${Math.random()}`, file, url: kind === "file" ? null : URL.createObjectURL(file), kind, progress: 0, ctl: new AbortController(), dto: null };
-      live.current = [...live.current, a];
-      setAttachments((l) => [...l, a]);
-      void uploadWithProgress(file, "message", { signal: a.ctl.signal, onProgress: (p) => patch(a.key, { progress: p }) }).then(
-        (dto) => patch(a.key, { dto, progress: 1 }),
-        (e) => {
-          if (e instanceof UploadCancelled) return;
-          toast({ title: errorMessage(t, e), body: file.name, tone: "danger" });
-          if (a.url) URL.revokeObjectURL(a.url);
-          setAttachments((l) => l.filter((x) => x.key !== a.key));
-        },
-      );
+      uploads.add(file,kind)
     }
-  };
-
-  const canSend = (text.trim().length > 0 || files.length > 0) && !pending.length && !send.isPending;
+  }
+  const canSend=(!!text.trim()||attachments.length>0)&&!locked&&!loading&&!send.isPending
   const submit = async () => {
     if (editing) {
       const next = text.trim();
@@ -1044,21 +1150,26 @@ function MessageComposer({
       return;
     }
     if (!canSend) return;
-    const body = { text, fileIds: files.map((f) => f.id), ...(replyTo ? { replyToId: replyTo.id } : {}) };
-    const sent = live.current;
-    setText("");
-    live.current = [];
-    setAttachments([]);
-    // The previews were only for the composer; the message loads its files from the server.
-    window.setTimeout(() => sent.forEach((a) => a.url && URL.revokeObjectURL(a.url)), 2000);
-    onClearReply();
-    try {
-      await send.mutateAsync(body);
-    } catch (e) {
-      setText(body.text);
-      toast({ title: errorMessage(t, e), tone: "danger" });
+    if(attachments.length){
+      if(attachments.some(a=>a.failed)){
+        attachments.forEach(a=>{if(a.failed)uploads.retry(a.key)})
+      }
+      signal(false)
+      uploads.queue(async fileIds=>{
+        await send.mutateAsync({text,fileIds,...(replyTo?{replyToId:replyTo.id}:{})})
+        saveDraft("")
+        if(area.current){setText("");onClearReply()}
+      })
+      return
     }
-    area.current?.focus();
+    changeText("")
+    onClearReply()
+    try{await send.mutateAsync({text,fileIds:[],...(replyTo?{replyToId:replyTo.id}:{})})}
+    catch(e){
+      if(!area.current?.value)changeText(text)
+      toast({title:errorMessage(t,e),tone:"danger"})
+    }
+    area.current?.focus()
   };
 
   /** A finished voice message / video circle: uploaded through the Vibex file store, then sent as one message. */
@@ -1067,58 +1178,14 @@ function MessageComposer({
     await send.mutateAsync({ text: "", fileIds: [dto.id], kind, durationMs: rec.durationMs, ...(replyTo ? { replyToId: replyTo.id } : {}) });
     onClearReply();
   };
-  const empty = !text.trim() && !files.length && !pending.length;
+  const empty=!text.length&&!attachments.length
 
   return (
-    <div className="match-composer shrink-0 px-2.5 pb-2 pt-1.5 sm:px-4">
-      <AnimatePresence initial={false}>
-        {attachments.length > 0 && (
-          <motion.div className="mb-2 flex flex-col gap-2" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} data-testid="composer-files">
-            {attachments.some((a) => a.kind !== "file") && (
-              <MediaMosaic
-                testId="composer-mosaic"
-                className="w-[min(260px,100%)]"
-                items={attachments
-                  .filter((a) => a.kind !== "file")
-                  .map((a) => ({
-                    key: a.key,
-                    kind: a.kind === "video" ? "video" : "image",
-                    localUrl: a.url ?? undefined,
-                    label: a.file.name,
-                    progress: a.dto ? undefined : a.progress,
-                    onCancel: () => removeAttachment(a.key),
-                  }))}
-                onOpen={() => undefined}
-              />
-            )}
-            {attachments
-              .filter((a) => a.kind === "file")
-              .map((a) => (
-                <span key={a.key} className="relative flex h-14 max-w-[260px] items-center gap-2 overflow-hidden rounded-2xl bg-surface px-3 text-[13px] shadow-tile" data-testid="composer-file" data-uploading={!a.dto || undefined}>
-                  <RiFileLine className="size-5 shrink-0 text-text-tertiary" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{a.file.name}</span>
-                    {!a.dto && (
-                      <span className="block text-[11.5px] tabular-nums text-text-tertiary">
-                        {t("vibex.upload.loading")} {Math.round(a.progress * 100)}%
-                      </span>
-                    )}
-                  </span>
-                  {!a.dto && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-primary/80 transition-[width]" style={{ width: `${Math.round(a.progress * 100)}%` }} aria-hidden />}
-                  <button
-                    type="button"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-tertiary hover:bg-surface-hover"
-                    aria-label={a.dto ? t("common.remove") : t("vibex.upload.cancel")}
-                    onClick={() => removeAttachment(a.key)}
-                    data-testid="composer-file-cancel"
-                  >
-                    <RiCloseLine className="size-4" />
-                  </button>
-                </span>
-              ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <div ref={composer} className="match-composer shrink-0 px-2.5 pb-2 pt-1.5 sm:px-4">
+      {!locked&&<Mentions field="chat" value={text} change={changeText} chatId={chatId}/>}
+      {locked&&<div className="sending-status" role="status">
+        {stage==="waiting"?<>Отправим после загрузки<button onClick={uploads.cancel}>Отменить</button></>:"Отправляем…"}
+      </div>}
       {editing && (
         <div className="mb-2 flex items-center gap-2 rounded-2xl bg-surface px-3 py-1.5 shadow-tile" data-testid="composer-edit">
           <RiPencilLine className="size-4 shrink-0 text-primary" />
@@ -1147,7 +1214,7 @@ function MessageComposer({
       )}
       {/* Update 2 · C7: a round attach button, the field (a pill that grows with the text), a round
           microphone / video circle button that becomes «send» once there is text. */}
-      <div ref={setRow} className="relative flex items-end gap-1.5" data-testid="composer-row">
+      <div ref={setRow} data-expanded={!empty||undefined} data-tall={expandable||attachments.length>0||undefined} className="relative flex items-end gap-1.5" data-testid="composer-row">
         <input
           ref={input}
           type="file"
@@ -1160,38 +1227,51 @@ function MessageComposer({
           }}
           data-testid="chat-file"
         />
-        <AttachSourceSheet
-          open={chooser}
-          onClose={() => setChooser(false)}
-          onDevice={() => input.current?.click()}
-          onPick={(picked) => void add(picked)}
-          max={Math.max(0, VIBEX_FILES_MAX - files.length - pending.length)}
-          extra={[{id:"note",icon:<RiFileTextLine/>,label:"Блокнот",hint:"Развернуть сообщение",run:()=>{setChooser(false);setNotebook(true)}},...(group&&!editing?[{id:"poll",icon:<RiListRadio/>,label:"Опрос",hint:"Голосование в беседе",run:()=>{setChooser(false);setPolling(true)}}]:[])]}
-        />
-        {notebook&&<Sheet open handleOnly title="Блокнот" onClose={()=>setNotebook(false)} footer={<button onClick={()=>setNotebook(false)} className="text-primary">Готово</button>}><textarea autoFocus className="w-full h-[58dvh] bg-transparent" value={text} maxLength={VIBEX_MESSAGE_MAX} onChange={e=>setText(e.target.value)}/></Sheet>}
+        <input type="file" ref={photos} multiple hidden accept="image/*,video/*" onChange={pickFiles}/>
+        <input type="file" ref={camera} hidden accept="image/*" capture="environment" onChange={pickFiles}/>
+        {pro&&/^\/[\p{L}\d_-]*$/u.test(text)&&!editing&&!locked&&<Shortcuts filter={text.slice(1)} insert={value=>{changeText(value);area.current?.focus()}}/>}
+        {pro&&tasks&&<TaskEditor close={()=>composeTasks(false)} send={async(text,tasks)=>{
+         await send.mutateAsync({text,tasks,fileIds:[],replyToId:replyTo?.id})
+         onClearReply()
+        }}/>}
         {group&&polling&&<ChatPoll close={()=>setPolling(false)} send={async(text,poll)=>{
          await send.mutateAsync({text,poll,fileIds:[],replyToId:replyTo?.id})
          onClearReply()
         }}/>}
-
-        <button
-          type="button"
-          onClick={() => setChooser(true)}
-          disabled={!!editing || files.length + pending.length >= VIBEX_FILES_MAX}
+        <AnimatePresence>{chooser&&<motion.div className="draft-chooser" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:"none"}} transition={{duration:.13}}>
+          <div className="draft-shield" onClick={()=>setChooser(false)}/>
+          <motion.div role="menu" initial={{scale:.48,y:22}} animate={{scale:1,y:0}} exit={{scale:.76,y:8}} transition={reduced?{duration:0}:{type:"spring",stiffness:490,damping:31}}
+           onPointerDown={e=>e.preventDefault()} onClick={()=>setChooser(false)} onKeyDown={e=>{if(e.key==="Escape")setChooser(false)}}>
+           <button onClick={()=>camera.current?.click()}><RiCameraLine/>Камера</button>
+           <button onClick={()=>photos.current?.click()}><RiImageLine/>Фото или видео</button>
+           <button onClick={()=>input.current?.click()}><RiFileLine/>Файлы</button>
+           <button onClick={()=>transfer(true)}><RiFileTextLine/>Блокнот</button>
+           {pro&&<button onClick={()=>composeTasks(true)}><RiListRadio/>Список задач</button>}
+           {group&&<button onClick={()=>setPolling(true)}><RiListRadio/>Опрос</button>}
+          </motion.div>
+        </motion.div>}</AnimatePresence>
+        <button type="button" aria-expanded={chooser} aria-haspopup="menu"
+          onPointerDown={e=>e.preventDefault()} onClick={() => setChooser(x=>!x)}
+          disabled={!!editing || send.isPending || locked || loading || attachments.length >= VIBEX_FILES_MAX}
           aria-label={t("vibex.chat.attach")}
           title={t("vibex.chat.attach")}
           className="vx-glass-strong flex size-10 shrink-0 items-center justify-center rounded-full text-text-secondary transition-transform active:scale-95 disabled:opacity-40"
           data-testid="chat-attach"
         >
-          <RiAttachment2 className="size-5" />
+          <RiAddLine className="size-6" />
         </button>
-        <div className="vx-glass-strong flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] px-3.5" data-testid="composer-field">
+        <div className="vx-glass-strong flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] px-3.5" data-testid="composer-field" onPointerDown={e=>{if((e.target as Element).closest("button"))return;const field=e.currentTarget;field.classList.add("pressed");setTimeout(()=>field.classList.remove("pressed"),185)}} data-long={expandable||attachments.length>0||undefined}>
+        <DraftMedia items={attachments} remove={uploads.remove} retry={uploads.retry} locked={stage==="sending"}/>
+        <div className="draft-text">
+        <div aria-hidden ref={mirror} className="line-copy">{text+"\u200b"}</div>
+        <div aria-hidden className="line-copy actual">{text+"\u200b"}</div>
+        {!locked&&(expandable||attachments.length>0)&&<button type="button" className="expand-note" aria-label="Развернуть сообщение" onPointerDown={e=>e.preventDefault()} onClick={()=>transfer(true)}><NoteCorner/></button>}
         <textarea
-          ref={area}
+          data-mention="chat" ref={area} readOnly={locked&&!editing} onPaste={e=>{if(!editing&&e.clipboardData.files.length){e.preventDefault();add(e.clipboardData.files)}}} onBlur={()=>signal(false)}
           rows={1}
           value={text}
           maxLength={VIBEX_MESSAGE_MAX}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => changeText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && editing) stopEditing();
             if (e.key === "Enter" && !e.shiftKey && ff === "desktop" && !e.nativeEvent.isComposing) {
@@ -1205,6 +1285,20 @@ function MessageComposer({
           data-testid="chat-input"
         />
         </div>
+        </div>
+        <dialog ref={notes} data-gesture-owner className="match-note" aria-label="Блокнот" onCancel={e=>{e.preventDefault();transfer(false)}}
+          onTouchStart={e=>{noteDrag.current=editor.current?.scrollTop===0?e.touches[0].clientY:null}}
+          onTouchEnd={e=>{if(noteDrag.current!==null&&e.changedTouches[0].clientY-noteDrag.current>95)transfer(false);noteDrag.current=null}}>
+          <div className="note-bar" onPointerDown={e=>e.preventDefault()}>
+            <button type="button" aria-label="Свернуть сообщение" onClick={()=>transfer(false)}><RiCloseLine/></button>
+            {[true,false].map(undo=><button key={String(undo)} type="button" aria-label={undo?"Отменить действие":"Вернуть действие"} disabled={!(undo?past:future).current.length} onClick={()=>travel(undo)}>
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{transform:undo?"":"scaleX(-1)"}}><path d="M9 4 3 10l6 6M3 10h11c8 0 9 10 0 10h-2"/></svg>
+            </button>)}
+          </div>
+          <Mentions field="note" value={text} change={writeNote} chatId={chatId}/><textarea data-mention="note" ref={editor} aria-label="Текст сообщения" maxLength={VIBEX_MESSAGE_MAX} value={text} onChange={e=>writeNote(e.target.value)} placeholder="Сообщение"
+           onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();travel(!e.shiftKey)}}}/>
+          <button type="button" className="note-submit" aria-label={editing?"Сохранить":"Отправить"} disabled={editing?!text.trim()||edit.isPending:!canSend} onClick={()=>{notes.current?.close();void submit()}}>{editing?<RiCheckLine/>:<SendArrow/>}</button>
+        </dialog>
         {editing ? (
           <motion.button
             type="button"
@@ -1222,17 +1316,17 @@ function MessageComposer({
         ) : (
           <motion.button
             type="button"
-            onClick={submit}
+            onPointerDown={e=>e.preventDefault()} onClick={submit}
             disabled={!canSend}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-[0_6px_16px_-6px_rgba(108,92,255,0.65)] transition-opacity disabled:opacity-35"
-            initial={{ scale: 0.6, opacity: 0 }}
+            initial={{ scale: reduced?1:.64, opacity: 0.55 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            transition={{type:"spring",stiffness:545,damping:19}}
             whileTap={{ scale: 0.9 }}
             aria-label={t("vibex.chat.send")}
             data-testid="chat-send"
           >
-            {send.isPending ? <Spinner size={16} /> : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 21V4M4.5 11.5 12 4l7.5 7.5"/></svg>}
+            {locked||send.isPending ? <Spinner size={16} /> : <SendArrow/>}
           </motion.button>
         )}
       </div>
@@ -1248,10 +1342,10 @@ export function Conversation({ chatId, onBack }: { chatId: string; onBack?: () =
   const [call, setCall] = useState<CallKind | null>(null);
   const [info, setInfo] = useState(false);
   useEffect(() => markVisible(chatId), [chatId]);
-  if (!chat.data) {
+  if (!chat.data||chat.isError&&[403,404].includes((chat.error as any)?.status)) {
     return (
       <div className="flex flex-1 items-center justify-center text-text-tertiary">
-        {chat.isError ? t("vibex.chat.unavailable") : <Spinner />}
+        {chat.isError ? <button onClick={onBack}>{t("vibex.chat.unavailable")} · Назад</button> : <Spinner />}
       </div>
     );
   }
@@ -1284,6 +1378,8 @@ function ConversationView({
 }) {
   const t = useT();
   const nameOf = useNameOf(c);
+  const myId=useVibexSelf()?.id
+  const restricted=c.group?.restricted?.includes(myId||"");
   // Step 2.10: message actions, multi-select, editing, forwarding.
   const [menu, setMenu] = useState<MessageMenuState | null>(null);
   const [selection, setSelection] = useState<Set<string> | null>(null);
@@ -1306,7 +1402,7 @@ function ConversationView({
       setEditing(null);
       setReplyTo(m);
     },
-    onMenu: (m, el, deleting) => setMenu({ msg: m, anchor: el.getBoundingClientRect(), deleting }),
+    onMenu: (m, el, deleting) => setMenu({ msg: m, anchor: el.getBoundingClientRect(), element:el, deleting }),
     selection,
     onToggle: toggle,
     menuId: menu?.msg.id ?? null,
@@ -1315,6 +1411,10 @@ function ConversationView({
   // Update 2 · C1: going to a message (a pin, a search result, an info tab item) loads older pages
   // until it is there (bounded), scrolls it to the middle and highlights it briefly.
   const history = useMessages(chatId);
+  const latest=c.lastMessage?.id
+  useEffect(()=>{
+    if(latest!==history.data?.pages[0]?.items[0]?.id)void history.refetch()
+  },[latest])
   const jumping = useRef(0);
   const jump = async (id: string) => {
     const run = ++jumping.current;
@@ -1356,19 +1456,37 @@ function ConversationView({
     ro.observe(el);
     return () => ro.disconnect();
   }, [floating]);
+  const [search,searchFor]=useState<string|null>(null)
+  const [index,pick]=useState(0)
+  const hits=search?.trim()?history.data?.pages.flatMap(p=>p.items).filter(m=>m.text?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))??[]:[]
+  const hit=hits[index]?.id
+  useEffect(()=>{
+    if(!hit)return
+    const timer=setTimeout(()=>void jump(hit),180)
+    return ()=>clearTimeout(timer)
+  },[hit])
   const wallpaper=useWallpaper(c);
   const head = (
     <>
-      <ChatHeader chat={c} onBack={onBack} floating={floating} onInfo={() => (c.group ? setInfo(true) : setChatInfo(true))} onProfile={() => c.peer && push({ kind: "person", id: c.peer.id })} />
+      {search!==null?<motion.div initial={{scale:.88,opacity:0}} animate={{scale:1,opacity:1}} className="pointer-events-auto flex items-center gap-2 px-3 py-1.5" data-testid="quick-search">
+        <label className="vx-glass-strong flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full px-3 shadow-tile">
+         <RiSearchLine className="size-5 shrink-0 text-text-secondary"/>
+         <input autoFocus type="search" className="min-w-0 flex-1 outline-none" placeholder="Искать в чате" value={search} onChange={e=>{searchFor(e.target.value);pick(0)}} onKeyDown={e=>{if(e.key==="Escape")searchFor(null);if(e.key==="Enter"&&hits.length)pick((index+1)%hits.length)}}/>
+         {search&&<span className="text-sm text-text-secondary">{hits.length?(index+1)+"/"+hits.length:"0"}</span>}
+        </label>
+        {hits.length>1&&<><button className="vx-glass-strong size-10 rounded-full" aria-label="Предыдущее совпадение" onClick={()=>pick((index+1)%hits.length)}>↑</button><button className="vx-glass-strong size-10 rounded-full" aria-label="Следующее совпадение" onClick={()=>pick((index+hits.length-1)%hits.length)}>↓</button></>}
+        <button className="vx-glass-strong grid size-11 place-items-center rounded-full shadow-tile" aria-label="Закрыть поиск" onClick={()=>searchFor(null)}><RiCloseLine/></button>
+      </motion.div>:<ChatHeader onSearch={()=>{searchFor("");pick(0)}} chat={c} onBack={onBack} floating={floating} onInfo={() => (c.group ? setInfo(true) : setChatInfo(true))} onProfile={() => c.peer && push({ kind: "person", id: c.peer.id })} />}
       <ChatTopPanel chat={c} onJump={(id) => void jump(id)} nameOf={nameOf} />
     </>
   );
   return (
     <ReplyJump.Provider value={jump}><div ref={root} className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="conversation" data-chat-id={chatId} data-floating-head={floating || undefined}>
       {floating ? (
+        <> <div className="chat-frost" aria-hidden/>
         <div ref={top} className="vx-chat-top pointer-events-none absolute inset-x-0 top-0 z-[6] pb-2" data-testid="chat-top">
           {head}
-        </div>
+        </div></>
       ) : (
         <div ref={top} className="shrink-0 border-b border-border" data-testid="chat-top">
           {head}
@@ -1378,7 +1496,7 @@ function ConversationView({
         <Messages chat={c} actions={listActions} />
         {selection ? (
           <SelectionBar chat={c} selected={selected} onClose={() => setSelection(null)} onForward={(ids) => setForwarding(ids)} />
-        ) : (
+        ) : c.blocked ? <div role="status" className="px-4 py-5 text-center text-sm text-text-secondary">Отправка сообщений недоступна</div> : restricted ? <div className="bg-surface px-4 py-5 text-center text-sm text-text-secondary">Вы можете только читать сообщения</div> : (
           <MessageComposer group={c.kind==="group"}
             chatId={chatId}
             key={chatId}
@@ -1402,7 +1520,7 @@ function ConversationView({
       </div>
       <ForwardSheet ids={forwarding} onClose={() => setForwarding(null)} onDone={() => setSelection(null)} />
       {c.peer && <CallSheet kind={call} peer={c.peer} onClose={() => setCall(null)} />}
-      {c.group && <GroupInfoSheet key={c.group.title + c.group.avatarFileId} chat={c} open={info} onClose={() => setInfo(false)} />}
+      {c.group && <GroupInfoSheet key={c.id} onSearch={()=>{setInfo(false);searchFor("");pick(0)}} chat={c} open={info} onClose={() => setInfo(false)} />}
       <AnimatePresence>
         {chatInfo && c.peer && (
           <ChatInfo

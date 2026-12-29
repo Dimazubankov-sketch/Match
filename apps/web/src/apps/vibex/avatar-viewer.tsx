@@ -1,3 +1,4 @@
+import {useCurrentAvatar} from "@/brand/brand"
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -14,12 +15,14 @@ import { usePinch } from "./pinch";
  */
 export function AvatarViewer({ person, onClose,cover }: {cover?:string; person: { id: string; name: string; avatarVersion: number } | null; onClose: () => void }) {
   const t = useT();
-  const { data: src } = useQuery({
+  const avatar=useCurrentAvatar(person?.id||"",cover?0:person?.avatarVersion||0)
+  const { data: coverSrc } = useQuery({
     queryKey: ["vibex", cover?"cover":"avatar", person?.id, person?.avatarVersion],
-    enabled: !!person && person.avatarVersion > 0,
+    enabled: !!cover && !!person && person.avatarVersion > 0,
     staleTime: Infinity,
     queryFn: async () => URL.createObjectURL(await api.get<Blob>(`/api/vibex/people/${person!.id}/${cover?"cover":"avatar"}`)),
   });
+  const src=cover?coverSrc:avatar
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);

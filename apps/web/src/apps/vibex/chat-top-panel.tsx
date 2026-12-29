@@ -16,17 +16,13 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  * both at once. Update 3: on phones it floats with the header over the history.
  */
 export function ChatTopPanel({ chat, onJump, nameOf }: { chat: VibexChatDto; onJump: (id: string) => void; nameOf: (id: string) => string }) {
-  const playing = usePlayback((s) => (s.current && s.current.chatId === chat.id ? s.current : null));
+
   const pins = chat.pins ?? (chat.pinnedMessage ? [{ ...chat.pinnedMessage, createdAt: "", pinnedAt: "" }] : []);
   // Leaving the chat stops what plays in it (predictable when switching chats).
   useEffect(() => () => stopPlayback(chat.id), [chat.id]);
   return (
     <AnimatePresence initial={false} mode="wait">
-      {playing ? (
-        <PanelShell key="playing">
-          <PlaybackBar kind={playing.kind} who={playing.senderName} paused={playing.paused} onJump={() => onJump(playing.messageId)} />
-        </PanelShell>
-      ) : pins.length ? (
+      {pins.length ? (
         <PanelShell key={`pins-${chat.id}`}>
           <PinsBar chat={chat} pins={pins} onJump={onJump} nameOf={nameOf} />
         </PanelShell>

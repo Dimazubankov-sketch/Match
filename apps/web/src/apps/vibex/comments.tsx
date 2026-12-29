@@ -1,6 +1,8 @@
+import {SendArrow} from "./send-arrow"
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { RiArrowLeftLine, RiChat1Line, RiCloseLine, RiDeleteBinLine, RiSendPlane2Fill } from "@remixicon/react";
+import { api } from "@/lib/api";
+import { RiHeart3Fill, RiHeart3Line, RiArrowLeftLine, RiChat1Line, RiCloseLine, RiDeleteBinLine, RiSendPlane2Fill } from "@remixicon/react";
 import { VIBEX_COMMENT_MAX, type VibexCommentDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
@@ -20,8 +22,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  */
 export function CommentsScreen() {
   const postId = useVibex((s) => s.commentsFor);
-  if (!postId) return null;
-  return <Screen key={postId} postId={postId} />;
+  return <AnimatePresence>{postId && <Screen key={postId} postId={postId} />}</AnimatePresence>;
 }
 
 function Screen({ postId }: { postId: string }) {
@@ -39,19 +40,25 @@ function Screen({ postId }: { postId: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const items = comments.data ?? [];
+  const [removing,remove]=useState<string|null>(null);
+  const [pending,wait]=useState<string|null>(null);
+  const items = [...(comments.data ?? [])].sort((a,b)=>b.likes-a.likes);
+  async function heart(c:VibexCommentDto){
+    if(pending)return;
+    wait(c.id);
+    const path='/api/vibex/comments/'+c.id+'/like';
+    try{await (c.liked?api.delete(path):api.post(path,{}));await comments.refetch()}
+    catch(e){toast({title:errorMessage(t,e),tone:"danger"})}
+    finally{wait(null)}
+  }
   const roots = items.filter((c) => !c.rootId);
   const repliesOf = (id: string) => items.filter((c) => c.rootId === id);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close(null);
+    const onKey = (e: KeyboardEvent) => {if(e.key==="Escape")removing?remove(null):close(null)};
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
-  useEffect(() => {
-    if (!replyTo) list.current?.scrollTo({ top: list.current.scrollHeight });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roots.length]);
+  }, [close,removing]);
 
   const toggle = (id: string, open?: boolean) =>
     setExpanded((s) => {
@@ -70,7 +77,8 @@ function Screen({ postId }: { postId: string }) {
     const v = text.trim();
     if (!v || add.isPending) return;
     try {
-      await add.mutateAsync({ text: v, replyToId: replyTo?.id });
+      const added=await add.mutateAsync({ text: v, replyToId: replyTo?.id });
+      requestAnimationFrame(()=>list.current?.querySelector('[data-comment="'+added.id+'"]')?.scrollIntoView({block:"nearest",behavior:"smooth"}));
       if (replyTo) toggle(replyTo.rootId, true);
       setText("");
       setReplyTo(null);
@@ -86,7 +94,7 @@ function Screen({ postId }: { postId: string }) {
         <Avatar name={c.author.name} userId={c.author.id} version={c.author.avatarVersion} size={reply ? 28 : 34} />
       </button>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-text-secondary">{c.author.name}</p>
+        <p className="text-[13px] font-semibold text-text-secondary">{c.author.name}{c.author.id===post.data?.author.id&&<span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Автор</span>}</p>
         <p className="whitespace-pre-wrap break-words text-[14.5px] leading-snug text-text" data-selectable>
           {c.replyTo && c.replyTo.commentId !== c.rootId && (
             <span className="mr-1 font-medium text-primary" data-testid="comment-mention">
@@ -102,10 +110,13 @@ function Screen({ postId }: { postId: string }) {
           </button>
         </div>
       </div>
+      <button aria-label={c.liked?"Убрать сердечко":"Поставить сердечко"} aria-pressed={c.liked} disabled={pending===c.id}
+        className="flex min-h-11 min-w-10 flex-col items-center justify-center self-start text-xs text-text-secondary transition active:scale-90 aria-pressed:text-rose-500"
+        onClick={()=>void heart(c)}>{c.liked?<RiHeart3Fill className="size-5"/>:<RiHeart3Line className="size-5"/>}{c.likes||null}</button>
       {(c.mine || post.data?.mine) && (
         <button
           type="button"
-          onClick={() => del.mutate(c.id)}
+          onClick={() => remove(c.id)}
           aria-label={t("common.remove")}
           className="flex size-8 shrink-0 items-center justify-center self-start rounded-full text-text-tertiary opacity-60 hover:bg-surface-hover hover:text-danger group-hover:opacity-100"
           data-testid="comment-delete"
@@ -122,6 +133,8 @@ function Screen({ postId }: { postId: string }) {
       initial={{ x: "100%" }}
       animate={{ x: 0 }}
       transition={{ duration: 0.3, ease: EASE }}
+      exit={{x:"100%"}} drag={removing?false:"x"} dragDirectionLock dragConstraints={{left:0,right:0}} dragElastic={{left:0,right:0.85}}
+      onDragEnd={(_,i)=>{if(i.offset.x>95||i.offset.x>30&&i.velocity.x>550)close(null)}}
       data-testid="comments-screen"
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2">
@@ -134,7 +147,7 @@ function Screen({ postId }: { postId: string }) {
         </span>
       </header>
 
-      <div ref={list} className="scroll-area min-h-0 flex-1">
+      <div ref={list} className="scroll-area min-h-0 flex-1 touch-pan-y">
         <div className="mx-auto w-full max-w-[640px]">
           {post.data ? (
             <div className="flex gap-3 border-b p-4">
@@ -191,7 +204,17 @@ function Screen({ postId }: { postId: string }) {
         </div>
       </div>
 
-      <form
+      {removing&&<div className="absolute inset-0 z-10 grid place-items-center bg-black/25 p-6" onClick={()=>remove(null)}>
+        <div role="alertdialog" aria-modal="true" aria-label="Удалить комментарий" className="w-full max-w-sm rounded-[34px] bg-surface p-5 text-center shadow-xl" onClick={e=>e.stopPropagation()}>
+          <h3 className="text-lg font-semibold">Удалить комментарий</h3>
+          <p className="my-5 text-text-secondary">Вы действительно хотите удалить этот комментарий?</p>
+          <div className="flex gap-2 font-semibold [&_button]:flex-1 [&_button]:rounded-full [&_button]:bg-surface-secondary [&_button]:py-3">
+            <button autoFocus onClick={()=>remove(null)}>Отмена</button>
+            <button className="text-red-500" disabled={del.isPending} onClick={()=>del.mutate(removing,{onSuccess:()=>{if(replyTo?.id===removing)setReplyTo(null);remove(null)},onError:e=>toast({title:errorMessage(t,e),tone:"danger"})})}>Удалить</button>
+          </div>
+        </div>
+      </div>}
+      <form onPointerDown={e=>e.stopPropagation()}
         className="shrink-0 border-t bg-surface p-2.5 pb-[max(0.625rem,var(--safe-bottom))]"
         onSubmit={(e) => {
           e.preventDefault();
@@ -231,7 +254,7 @@ function Screen({ postId }: { postId: string }) {
             className={cx("flex size-10 shrink-0 items-center justify-center rounded-full text-white transition", text.trim() ? "bg-primary" : "bg-primary/40")}
             data-testid="comment-send"
           >
-            {add.isPending ? <Spinner size={16} /> : <RiSendPlane2Fill className="size-5" />}
+            {add.isPending ? <Spinner size={16} /> : <SendArrow/>}
           </button>
         </div>
       </form>

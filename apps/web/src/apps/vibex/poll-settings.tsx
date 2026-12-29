@@ -12,7 +12,7 @@ const settings=[
  ["quiz","Правильный ответ","Отметьте правильные варианты галочкой рядом с ответом",RiCheckboxCircleLine,"#68cd6e"],
  ["limited","Ограничение срока","Опрос завершится через заданное время",RiTimerLine,"#ee5a48"],
  ["followers","Только подписчики","Только те, кто подписан на автора не менее 24 часов",RiUserLine,"#418cff"],
- ["countries","Ограничение географии","По стране подключения, если она доступна",RiFlagLine,"#f4ae39"]
+ ["countries","Ограничение географии","По стране номера телефона в аккаунте",RiFlagLine,"#f4ae39"]
 ] as const
 
 export function PollSettings({p,set,timer}:{p:PollDraft,set:React.Dispatch<React.SetStateAction<PollDraft|null>>,timer:React.ReactNode}){

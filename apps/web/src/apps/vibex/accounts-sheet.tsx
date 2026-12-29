@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RiCheckLine, RiCloseLine, RiPencilLine } from "@remixicon/react";
-import { VIBEX_PROFILES_MAX } from "@voidex/shared";
+
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
 import { errorMessage } from "@/lib/errors";
@@ -25,6 +25,7 @@ export function AccountsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const active = useVibexSession((s) => s.active);
   const unread = useOtherProfilesUnread();
   const profiles = q.data ?? [];
+  const VIBEX_PROFILES_MAX=profiles.some(p=>p.premium)?4:2
 
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);

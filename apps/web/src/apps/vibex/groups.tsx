@@ -268,142 +268,255 @@ export function NewChatSheet({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
-/** Group details: members, rename and picture (creator), leave. */
-export function GroupInfoSheet({ chat, open, onClose }: { chat: VibexChatDto; open: boolean; onClose: () => void }) {
-  const t = useT();
-  const push = useVibex((s) => s.push);
-  const openChat = useVibex((s) => s.openChat);
-  const g = chat.group!;
-  const owner = g.role === "owner";
-  const [title, setTitle] = useState(g.title);
-  const [saving, setSaving] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const [adding,setAdding]=useState(false),[picked,pick]=useState<string[]>([]),[query,search]=useState("")
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+import {MemberMenu,MemberRow,type Target} from "./member-menu"
+import {useEffect} from "react"
+import {useClearChat,useDeleteChat} from "./data"
+import {useVibexSelf} from "./vibex-session"
+import {RiEraserLine,RiDeleteBin6Line,RiNotification3Fill,RiNotificationOffFill,RiNotification3Line,RiNotificationOffLine,RiSearchLine,RiMoreFill,RiUserAddLine,RiLink,RiShieldStarLine,RiForbidLine,RiPaintBrushLine,RiArrowLeftSLine,RiArrowRightSLine} from "@remixicon/react"
 
-  const apply = (c: VibexChatDto) => {
-    queryClient.setQueryData(vk.chat(c.id), c);
-    void queryClient.invalidateQueries({ queryKey: vk.chats });
-  };
-  const save = async (patch: { title?: string; avatarFileId?: string | null }) => {
-    setSaving(true);
-    try {
-      apply(await api.patch<VibexChatDto>(`/api/vibex/groups/${chat.id}`, patch));
-    } catch (e) {
-      toast({ title: errorMessage(t, e), tone: "danger" });
-    } finally {
-      setSaving(false);
-    }
-  };
-  const changePicture = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const f = await filesApi.upload(file, "group");
-      await save({ avatarFileId: f.id });
-    } catch (e) {
-      toast({ title: errorMessage(t, e), tone: "danger" });
-    }
-  };
-  const leave = async () => {
-    setLeaving(true);
-    try {
-      await api.post(`/api/vibex/groups/${chat.id}/leave`);
-      queryClient.removeQueries({ queryKey: vk.chat(chat.id) });
-      void queryClient.invalidateQueries({ queryKey: vk.chats });
-      setConfirmLeave(false);
-      onClose();
-      openChat(null);
-    } catch (e) {
-      toast({ title: errorMessage(t, e), tone: "danger" });
-    } finally {
-      setLeaving(false);
-    }
-  };
+export function countMembers(n:number){
+ const unit=n%100>=11&&n%100<=14?"участников":n%10===1?"участник":n%10>=2&&n%10<=4?"участника":"участников"
+ return n+" "+unit
+}
+const labels={info:"Беседа",settings:"Настройки",add:"Добавить участника",access:"Тип группы",invite:"Пригласительные ссылки",theme:"Оформление",rights:"Администраторы",ban:"Чёрный список"}
+type Page=keyof typeof labels
+const themes={plain:"Без темы",orbit:"Молоко",ice:"Лаванда",dusk:"Фиалка",mint:"Сливки и лаванда"}
+type Props={chat:VibexChatDto;open:boolean;onClose:()=>void;onSearch:()=>void}
+export function GroupInfoSheet(props:Props){return props.open?<GroupPanel {...props}/>:null}
 
-  return (
-    <Sheet open={open} onClose={onClose} title={t("vibex.group.info")} width={460} testId="group-info">
-      <div className="flex flex-col items-center gap-3">
-        <button type="button" disabled={!owner} onClick={() => fileInput.current?.click()} className="relative rounded-full" aria-label={t("vibex.group.picture")} data-testid="group-info-picture">
-          <GroupAvatar title={g.title} fileId={g.avatarFileId} size={84} />
-          {owner && (
-            <span className="absolute -bottom-0.5 -right-0.5 grid size-7 place-items-center rounded-full border-2 border-surface bg-primary text-white">
-              <RiCameraLine className="size-3.5" />
-            </span>
-          )}
-        </button>
-        <input ref={fileInput} type="file" accept={GROUP_PICTURE} className="hidden" onChange={(e) => (void changePicture(e.target.files?.[0]), (e.target.value = ""))} />
-        {owner ? (
-          <div className="flex w-full gap-2">
-            <input
-              value={title}
-              maxLength={VIBEX_GROUP_TITLE_MAX}
-              onChange={(e) => setTitle(e.target.value)}
-              className="h-11 min-w-0 flex-1 rounded-2xl border border-border bg-surface-secondary px-4 text-[15px] outline-none focus:border-primary"
-              data-testid="group-info-title"
-            />
-            <Button onClick={() => void save({ title: title.trim() })} disabled={!title.trim() || title.trim() === g.title} loading={saving} data-testid="group-info-save">
-              {t("common.save")}
-            </Button>
-          </div>
-        ) : (
-          <div className="text-[19px] font-semibold">{g.title}</div>
-        )}
-      </div>
-      <div className="mt-5 px-1 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-text-tertiary">{t("vibex.group.members", { n: g.members.length })}</div>
-      {owner&&<button className="w-full py-3 text-left font-medium text-primary" onClick={()=>{search("");pick([]);setAdding(true)}}>＋ Добавить участника</button>}
-      {adding&&<Sheet top open onClose={()=>setAdding(false)} title="Добавить">
-        <input type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Поиск контактов или пользователей" className="mb-4 h-11 w-full rounded-full bg-surface-secondary px-4"/>
-        <Candidates query={query} skip={g.members} picked={picked} toggle={id=>pick(prev=>prev.includes(id)?prev.filter(n=>n!==id):[...prev,id])}/>
-        <Button disabled={saving||!picked.length||picked.length+g.members.length>50} onClick={async()=>{
-         setSaving(true)
-         try{
-          apply(await api.post<VibexChatDto>("/api/vibex/groups/"+chat.id+"/manage",{action:"addMany",ids:picked}))
-          setAdding(false)
-         }catch{toast({title:"Не удалось добавить участников",tone:"danger"})}finally{setSaving(false)}
-        }}><RiCheckLine/>Добавить ({picked.length})</Button>
-      </Sheet>}
-      <div className="flex flex-col" data-testid="group-members">
-        {g.members.map((m, i) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => {
-              onClose();
-              push({ kind: "person", id: m.id });
-            }}
-            className="flex items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-surface-hover"
-          >
-            <Avatar name={m.name} userId={m.id} version={m.avatarVersion} size={40} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-medium">{m.name}</span>
-              <span className="block truncate text-[12.5px] text-text-tertiary">{m.address}</span>
-            </span>
-            {i === 0 && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11.5px] font-medium text-primary-strong">{t("vibex.group.owner")}</span>}
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={() => setConfirmLeave(true)}
-        className="mt-4 flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-[15px] text-danger hover:bg-danger-soft"
-        data-testid="group-leave"
-      >
-        <RiLogoutBoxRLine className="size-5" /> {t("vibex.group.leave")}
-      </button>
-      <AnimatePresence />
-      <ConfirmDialog
-        open={confirmLeave}
-        onClose={() => setConfirmLeave(false)}
-        onConfirm={() => void leave()}
-        title={t("vibex.group.leaveTitle", { name: g.title })}
-        message={owner ? t("vibex.group.leaveOwner") : t("vibex.group.leaveBody")}
-        confirmLabel={t("vibex.group.leave")}
-        danger
-        loading={leaving}
-      />
-    </Sheet>
-  );
+function GroupPanel({chat,onClose,onSearch}:Props){
+ const g=chat.group!,me=useVibexSelf()?.id||"",owner=g.role==="owner"
+ const can=(key:string)=>owner||g.admins?.[me]?.includes(key)
+ const [picked,pick]=useState<string[]>([])
+ const [page,go]=useState<Page>("info"),[query,search]=useState(""),[busy,wait]=useState(false)
+ const [title,rename]=useState(g.title),[error,warn]=useState(""),[copied,copy]=useState("")
+ const [target,select]=useState<Target|null>(null)
+ const active=g.members.find(m=>m.id===target?.id)
+ const profile=(id:string)=>{onClose();push({kind:"person",id})}
+ const dialog=useRef<HTMLDialogElement>(null)
+ const [menu,popup]=useState<"main"|"sound"|"clear"|"delete"|null>(null)
+ const clear=useClearChat(),remove=useDeleteChat()
+ const swipe=useRef<{x:number;y:number;start:number}|null>(null)
+ function movePanel(e:React.TouchEvent){
+  const d=dialog.current,t=e.touches[0],start=swipe.current
+  if(!d||!start||!t||target)return
+  const dx=t.clientX-start.x,dy=Math.abs(t.clientY-start.y)
+  if(dy>10&&dy>Math.abs(dx)){cancelSwipe();return}
+  if(dx>8&&dx>dy*1.35){
+   d.style.transition="none"
+   d.style.transform="translateX("+dx*.85+"px)"
+  }
+ }
+ function cancelSwipe(){
+  swipe.current=null
+  if(dialog.current){
+   dialog.current.style.transition="transform .22s ease-out"
+   dialog.current.style.transform=""
+  }
+ }
+ const finish=(e:React.TouchEvent)=>{
+  const down=swipe.current,t=e.changedTouches[0],d=dialog.current
+  swipe.current=null
+  if(!down||!t||!d)return
+  const dx=t.clientX-down.x
+  if(dx>Math.abs(t.clientY-down.y)*1.4&&(dx>90||dx>30&&dx/(performance.now()-down.start)>.6)){
+   if(page==="info"&&!menu){
+    d.style.transition="transform .22s ease-out"
+    d.style.transform="translateX(110vw)"
+    setTimeout(()=>{if(d.open)onClose()},220)
+    return
+   }
+   back()
+  }
+  cancelSwipe()
+ }
+ async function erase(scope:"me"|"all"){
+  const deleting=menu==="delete"
+  if(!confirm((deleting?"Удалить беседу":"Очистить историю")+(scope==="me"?" у себя?":" у всех участников?")+" Отменить действие нельзя."))return
+  popup(null);wait(true)
+  try{
+   await (deleting?remove:clear).mutateAsync({id:chat.id,scope})
+   onClose()
+   if(deleting)open(null)
+  }catch{warn("Не удалось выполнить действие. Проверьте права и подключение.")}
+  finally{wait(false)}
+ }
+ const open=useVibex(s=>s.openChat),push=useVibex(s=>s.push)
+ useEffect(()=>{const d=dialog.current!;d.showModal();return ()=>d.close()},[])
+ useEffect(()=>{warn("");copy("");dialog.current?.scrollTo(0,0)},[page])
+ const [access,setAccess]=useState(g.access),[alias,setAlias]=useState(g.alias||"")
+ const [approval,approve]=useState(!!g.approval),[protect,protectText]=useState(!!g.noCopy)
+ const [options,more]=useState(""),from=useRef<Page>("settings")
+ const prefix=location.origin+"/?join="
+ const dirty=access!==g.access||(access==="open"&&alias!==(g.alias||""))||approval!==!!g.approval||protect!==!!g.noCopy
+ const valid=access!=="open"||!alias||/^[a-z][a-z0-9_]{3,27}$/.test(alias)
+ function links(){from.current=page;go("invite")}
+ useEffect(()=>{
+  more("")
+  if(page==="settings"){
+   setAccess(g.access);setAlias(g.alias||"");approve(!!g.approval);protectText(!!g.noCopy)
+  }
+ },[page,g.access,g.alias,g.approval,g.noCopy])
+ const inviteCard=(token:string,extra=false)=>{
+  const url=prefix+token
+  async function share(native=false){
+   try{
+    if(native&&navigator.share)await navigator.share({title:g.title,url})
+    else{await navigator.clipboard.writeText(url);copy(token)}
+   }catch(e){if((e as Error).name!=="AbortError")warn("Выделите ссылку, чтобы скопировать её вручную.")}
+  }
+  return <section key={token} className="join-card">
+   <div><input readOnly aria-label="Ссылка" value={url} onFocus={e=>e.target.select()}/>
+    <button aria-label="Действия со ссылкой" onClick={()=>more(options===token?"":token)}><RiMoreFill/></button></div>
+   {options===token&&<button className="gp-row text-danger" onClick={()=>{
+    if(confirm("Старая ссылка перестанет работать. Продолжить?"))void update(extra?"revoke":"invite",{token})
+    more("")
+   }}>{extra?"Отозвать ссылку":"Заменить ссылку"}</button>}
+   <div><button onClick={()=>share()}>{copied===token?"Скопировано":"Копировать"}</button>
+   <button onClick={()=>share(true)}>Поделиться</button></div>
+   <p>{g.usage?.[token]?"Вступили по ссылке · "+g.usage[token]:"Никто пока не присоединился"}</p>
+  </section>
+ }
+ const back=()=>{
+  if(menu)return popup(menu==="main"||menu==="sound"?null:"main")
+  if(options)return more("")
+  if(page==="invite")return go(from.current)
+  if(page==="info")return onClose()
+  if(page==="settings")rename(g.title)
+  go(["access","theme","rights","ban","invite"].includes(page)?"settings":"info")
+ }
+ const base="/api/vibex/groups/"+chat.id
+ async function update(action:string,data:Record<string,unknown>={},next?:Page){
+  if(busy)return
+  wait(true);warn("");copy("")
+  try{
+   if(action==="leave"){
+    await api.post(base+"/leave")
+    onClose();open(null)
+    queryClient.removeQueries({queryKey:vk.chat(chat.id)})
+   }else{
+    if(action==="photo")data={avatarFileId:(await filesApi.upload(data.file as File,"group")).id}
+    const c=action==="patch"||action==="photo"?await api.patch<VibexChatDto>(base,data):await api.post<VibexChatDto>(base+"/manage",{action,...data})
+    await queryClient.cancelQueries({queryKey:vk.chat(chat.id)})
+    queryClient.setQueryData(vk.chat(chat.id),c)
+    if(action==="photo"||data.title)void queryClient.invalidateQueries({queryKey:vk.messages(chat.id)})
+    if(next)go(next)
+   }
+   void queryClient.invalidateQueries({queryKey:vk.chats})
+   return true
+  }catch{if(!target)warn(action==="access"&&data.alias?"Не удалось сохранить. Проверьте, свободен ли адрес, и повторите попытку.":"Не удалось сохранить изменения. Проверьте подключение и права.");return false}
+  finally{wait(false)}
+ }
+ const row=(key:Page,Icon:typeof RiGroupLine,color:string,value="")=><button className="gp-row" onClick={()=>key==="invite"?links():go(key)}><Icon style={{background:color}}/>{labels[key]}<small>{value}</small><RiArrowRightSLine/></button>
+ const members=g.members
+ const person=(p:VibexPersonDto)=><><Avatar name={p.name} userId={p.id} version={p.avatarVersion} size={39}/><span className="min-w-0 flex-1 truncate">{p.name}<small className="block">{p.presence?.state==="online"?"в сети":p.presence?"был(а) недавно":p.address}</small></span></>
+ const picture=<GroupAvatar title={g.title} fileId={g.avatarFileId} size={94}/>
+ const action=(Icon:typeof RiGroupLine,label:string,fn:()=>void)=><button onClick={fn}><Icon size={21}/>{label}</button>
+ return <dialog ref={dialog} className="gp" data-adding={page==="add"||undefined} data-gesture-owner onPointerDown={e=>e.stopPropagation()}
+ onTouchStart={e=>{const t=e.touches[0];swipe.current=!busy&&!target&&e.touches.length===1&&!(e.target as HTMLElement).closest("input,textarea")?{x:t.clientX,y:t.clientY,start:performance.now()}:null}}
+ onTouchMove={movePanel} onTouchEnd={finish} onTouchCancel={cancelSwipe} data-testid="group-info" aria-label={labels[page]} onCancel={e=>{e.preventDefault();back()}}>
+ <div className="gp-inner">
+ <header><button aria-label="Назад" onClick={back}>{page==="access"||page==="add"?<RiCloseLine/>:<RiArrowLeftSLine/>}</button>{page!=="info"&&<strong>{page==="add"?"Добавить":labels[page]}</strong>}
+ {page==="add"?<button className="gp-save disabled:opacity-40" aria-label="Добавить выбранных" disabled={!picked.length||busy||picked.length+members.length>50} onClick={()=>update("addMany",{ids:picked},"info")}><RiCheckLine/></button>:page==="access"&&owner?<button aria-label="Сохранить тип группы" className="gp-save" disabled={busy||!dirty||!valid} onClick={()=>update("access",{value:access,alias,approval,noCopy:protect},"settings")}><RiCheckLine/></button>:page==="settings"&&can("edit")?<button className="gp-save" disabled={!title.trim()||busy} aria-label="Сохранить" onClick={()=>update("patch",{title},"info")}><RiCheckLine/></button>:<span/>}</header>
+ {error&&<p role="alert" className="text-danger">{error}</p>}
+ <fieldset disabled={busy}>
+ {page==="info"&&<>
+ <div className="gp-hero">{picture}<h2>{g.title}</h2><p>{countMembers(members.length)}</p></div>
+ <nav>
+ <button onClick={()=>go("settings")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M9 7h12M3 17h12"/><circle cx="6" cy="7" r="3"/><circle cx="18" cy="17" r="3"/></svg>Настройки</button>
+ {action(chat.muted?RiNotificationOffFill:RiNotification3Fill,"Звук",()=>popup("sound"))}
+ {action(RiSearchLine,"Поиск",onSearch)}
+ {action(RiMoreFill,"Ещё",()=>popup("main"))}
+ {menu&&<><div className="gp-dismiss" onClick={()=>popup(null)}/>
+ <motion.div className={menu==="sound"?"gp-more gp-sound":"gp-more"} role="menu" key={menu} initial={{scale:.92,opacity:0}} animate={{scale:1,opacity:1}} transition={{duration:.16}}>
+ {menu==="sound"?<>
+ {["Включить уведомления","Без звука на час","На 8 часов","На сутки","Выключить уведомления"].map((text,i)=>
+  <button key={i} onClick={()=>{popup(null);void update("patch",{muted:i!==0,seconds:[0,3600,28800,86400,0][i]})}}>
+   {i?<RiNotificationOffLine/>:<RiNotification3Line/>}{text}
+   {((!chat.muted&&!i)||(chat.muted&&!chat.muteUntil&&i===4))&&<RiCheckLine className="ml-auto"/>}
+  </button>)}
+ {chat.muted&&chat.muteUntil?<p>До {new Date(chat.muteUntil).toLocaleString("ru")}</p>:null}
+ </>:menu==="main"?<>
+ <button onClick={()=>{popup(null);void update("patch",{muted:!chat.muted})}}>{chat.muted?<RiNotification3Line/>:<RiNotificationOffLine/>}{chat.muted?"Включить":"Выключить"} уведомления</button>
+ <button onClick={onSearch}><RiSearchLine/>Поиск</button>
+ {can("invite")&&<button onClick={()=>{popup(null);links()}}><RiLink/>Пригласительная ссылка</button>}
+ <button onClick={()=>popup("clear")}><RiEraserLine/>Очистить историю</button>
+ <button className="text-danger" onClick={()=>popup("delete")}><RiDeleteBin6Line/>Удалить чат</button>
+ <button className="text-danger" onClick={()=>{if(confirm(owner?"Выйти из беседы? Права владельца перейдут следующему участнику.":"Выйти из беседы?"))void update("leave")}}><RiLogoutBoxRLine/>Покинуть беседу</button>
+ </>:<>
+ <button onClick={()=>erase("me")}>{menu==="clear"?<RiEraserLine/>:<RiDeleteBin6Line/>}{menu==="clear"?"Очистить":"Удалить"} у себя</button>
+ {owner&&<button className="text-danger" onClick={()=>erase("all")}>{menu==="clear"?<RiEraserLine/>:<RiDeleteBin6Line/>}{menu==="clear"?"Очистить":"Удалить"} у всех</button>}
+ </>}
+ </motion.div></>}
+ </nav>
+ {can("invite")&&<section><button className="gp-row text-primary" onClick={()=>{search("");pick([]);go("add")}}><RiUserAddLine/>Добавить участника</button></section>}
+ <section>{members.map((p,i)=><MemberRow key={p.id} select={()=>profile(p.id)} show={bounds=>{swipe.current=null;select({id:p.id,bounds})}}>
+  {person(p)}
+  <span className="flex max-w-[45%] flex-wrap justify-end gap-1">
+   {g.tags?.[p.id]&&<em className="truncate">{g.tags[p.id]}</em>}
+   {g.restricted?.includes(p.id)&&<em>только чтение</em>}
+   {(!i||g.admins?.[p.id])&&<em>{i?"админ":"владелец"}</em>}
+  </span>
+ </MemberRow>)}</section>
+ </>}
+ {page==="settings"&&<>
+ {can("edit")&&<><label className="gp-hero cursor-pointer text-primary">{picture}Изменить фото<input hidden type="file" accept={GROUP_PICTURE} onChange={e=>{const file=e.target.files?.[0];if(file)void update("photo",{file})}}/></label>
+ <section><input aria-label="Название беседы" maxLength={VIBEX_GROUP_TITLE_MAX} value={title} onChange={e=>rename(e.target.value)}/></section></>}
+ <section>{row("access",RiGroupLine,"#4586ef",g.access==="open"?"Публичная":"Частная")}</section>
+ {(can("invite")||can("edit"))&&<section>{can("invite")&&row("invite",RiLink,"#efa52d")}{can("edit")&&row("theme",RiPaintBrushLine,"#9964ee")}</section>}
+ <section>{row("rights",RiShieldStarLine,"#39b76d",String(Object.keys(g.admins||{}).length))}{can("ban")&&row("ban",RiForbidLine,"#ef5858",String(g.banned.length))}</section>
+ </>}
+ {page==="access"&&<div className="join-panel">
+  <h3>Тип группы</h3>
+  <section role="radiogroup">{(["open","link"] as const).map((value,i)=>
+   <button className="gp-row" role="radio" aria-checked={value===access} key={value} disabled={!owner} onClick={()=>setAccess(value)}>
+    <RiCheckLine className={value===access?"text-primary":"invisible"}/>{i?"Частная":"Публичная"}
+   </button>)}</section>
+  <p>{access==="open"?"Группу можно найти по названию или короткому адресу.":"Вступить можно по приглашению или по ссылке."}{!owner&&" Тип меняет владелец."}</p>
+  {access==="open"?<>
+   <h3>Публичная ссылка</h3>
+   <section><label className="gp-row"><span>?join=</span><input value={alias} maxLength={28} placeholder="название" disabled={!owner} onChange={e=>setAlias(e.target.value.toLowerCase())}/></label></section>
+   <p className={valid?"":"text-danger"}>От 4 до 28 латинских букв, цифр и подчёркиваний. Начните с буквы.</p>
+   {alias&&alias===g.alias&&<section><input readOnly value={prefix+alias} onFocus={e=>e.target.select()}/></section>}
+  </>:can("invite")&&g.invite?<><h3>Ссылка-приглашение</h3>{inviteCard(g.invite)}</>:null}
+  {can("invite")&&<section><button className="gp-row text-primary" onClick={links}><RiLink/>Управление приглашениями<RiArrowRightSLine className="ml-auto"/></button></section>}
+  <section><label className="gp-row">Заявки на вступление<input type="checkbox" role="switch" disabled={!owner} checked={approval} onChange={e=>approve(e.target.checked)}/></label></section>
+  <p>Заявки будут ждать одобрения в разделе приглашений.</p>
+  <h3>Пересылка сообщений</h3>
+  <section><label className="gp-row">Запретить копирование<input type="checkbox" role="switch" disabled={!owner} checked={protect} onChange={e=>protectText(e.target.checked)}/></label></section>
+  <p>Скрывает копирование и пересылку в Match. Снимки экрана остаются возможны.</p>
+ </div>}
+ {page==="invite"&&<div className="join-panel">
+  <div className="join-symbol"><RiLink/></div>
+  <p className="text-center">Поделитесь ссылкой, чтобы пригласить людей в беседу «{g.title}».</p>
+  {!!g.requests?.length&&<><h3>Заявки на вступление</h3><section>{g.requests.map(p=><div key={p.id} className="gp-row">
+   {person(p)}{[true,false].map(accept=><button key={String(accept)} className={accept?"text-primary":"text-danger"} aria-label={accept?"Принять":"Отклонить"} onClick={()=>update("request",{userId:p.id,accept})}>{accept?<RiCheckLine/>:<RiCloseLine/>}</button>)}
+  </div>)}</section></>}
+  <h3>Ссылка-приглашение</h3>
+  {g.invite?inviteCard(g.invite):<section><button className="gp-row text-primary" onClick={()=>update("invite")}>Создать основную ссылку</button></section>}
+  <h3>Дополнительные ссылки</h3>
+  {g.extraLinks?.map(token=>inviteCard(token,true))}
+  {(g.extraLinks?.length||0)<20&&<section><button className="gp-row text-primary" onClick={()=>update("extra")}>＋ Создать ссылку</button></section>}
+  <p>Каждую дополнительную ссылку можно отозвать отдельно.</p>
+ </div>}
+ {page==="theme"&&<><p>Фон изменится у всех участников.</p><section>{Object.entries(themes).map(([value,name])=><button className="gp-row" key={value} onClick={()=>update("theme",{value},"info")}><span data-wall={value} className="size-9 rounded-xl border border-border bg-surface-secondary"/>{name}{((chat as any).theme?.id||"plain")===value&&<RiCheckLine className="ml-auto text-primary"/>}</button>)}</section></>}
+ {page==="add"&&<>
+  <section><input type="search" placeholder="Поиск контактов или пользователей" value={query} onChange={e=>search(e.target.value)}/></section>
+  <button className="gp-row text-primary" onClick={links}><RiLink/>Ссылка-приглашение</button>
+  {picked.length+members.length>50&&<p>В беседе может быть до 50 участников</p>}
+  <Candidates query={query} skip={[...members,...(g.banned||[])]} picked={picked} toggle={id=>pick(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id])}/>
+ </>}
+ {page==="rights"&&<><p>{can("promote")?"Выберите участника для настройки прав.":"Администраторы беседы"}</p>
+ <section>{members.filter((p,i)=>!i||can("promote")||g.admins?.[p.id]).map(p=>{
+  const staff=g.admins?.[p.id]
+  const creator=p.id===members[0].id
+  return <button key={p.id} className="gp-row" disabled={creator||!can("promote")||p.id===me||!!staff&&!owner} onClick={e=>select({id:p.id,promote:true,bounds:e.currentTarget.getBoundingClientRect()})}>
+  {person(p)}{creator?<em>владелец</em>:staff?<em>админ</em>:<RiArrowRightSLine/>}</button>
+ })}</section></>}
+ {page==="ban"&&<><p>Заблокированные</p><section>{!g.banned.length&&<p>Список пуст</p>}{g.banned.map(p=><button key={p.id} className="gp-row" onClick={()=>update("unban",{userId:p.id})}>{person(p)}<small>Разблокировать</small></button>)}</section><p>Участники</p><section>{members.slice(1).filter(p=>p.id!==me&&(owner||!g.admins?.[p.id])).map(p=><button key={p.id} className="gp-row" onClick={()=>{if(confirm("Заблокировать "+p.name+" и удалить из беседы?"))void update("ban",{userId:p.id})}}>{person(p)}<small className="text-danger">Заблокировать</small></button>)}</section></>}
+ </fieldset>
+ {target&&active&&<MemberMenu target={target} p={active} group={g} me={me} close={()=>select(null)} exit={onClose} profile={()=>profile(active.id)} save={update}/>}
+ </div></dialog>
 }
 
 function Candidates({query,skip,picked,toggle}:{query:string;skip:VibexPersonDto[];picked:string[];toggle:(id:string)=>void}){

@@ -28,6 +28,7 @@ export function claimPlayback(p: Omit<Playing, "paused">) {
   if (cur && cur.el !== p.el) {
     try {
       cur.el.pause();
+      cur.el.currentTime=0;
     } catch {
       /* already gone */
     }

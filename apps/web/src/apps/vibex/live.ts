@@ -138,7 +138,7 @@ export function useVibexLive() {
 
   useEffect(() => {
     if (!on || !ids) return;
-    const timer=setInterval(()=>{ if(!document.hidden) void queryClient.invalidateQueries({queryKey:["vibex"]}) },12000)
+    const timer=setInterval(()=>{ if(!document.hidden&&!queryClient.isMutating({mutationKey:["post-actions"]})) void queryClient.invalidateQueries({queryKey:["vibex"]}) },12000)
     return ()=>clearInterval(timer)
   },[on,ids])
 }

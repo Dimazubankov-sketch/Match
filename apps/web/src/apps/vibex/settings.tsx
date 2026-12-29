@@ -1,7 +1,13 @@
+import {Legal} from "./legal"
+import {StoryArchive} from "./stories"
+import {RiInformationLine,RiArchiveLine,RiCalendarLine,RiMapPinLine} from "@remixicon/react"
+import {AppearanceSettings} from "./appearance"
+import {words,Languages} from "./languages"
+import {RiPaletteLine,RiGlobalLine} from "@remixicon/react"
 import {useState} from "react"
-import {Sheet} from "@/ui/overlays"
-import {RiArrowRightSLine} from "@remixicon/react"
-import {HandleForm} from "./auth-screen"
+import {Devices,useDevices} from "./devices"
+import {RiArrowLeftSLine,RiArrowRightSLine,RiDeviceLine,RiUser3Line} from "@remixicon/react"
+import {HandleForm,AccountAccess} from "./auth-screen"
 import type { ReactNode } from "react";
 import { RiChat3Line, RiImageLine, RiLockLine, RiNotification3Line, RiUserForbidLine } from "@remixicon/react";
 import type { VibexAudience, VibexSettings } from "@voidex/shared";
@@ -21,18 +27,68 @@ import { useProfile, useUpdateSettings, useVibexMe } from "./data";
 export function VibexSettingsScreen() {
   const t = useT();
   const me = useVibexMe();
-  const [info,select]=useState<number|null>(null)
-  const rows=["О вашем профиле","Политика конфиденциальности","Условия пользования"]
   const update = useUpdateSettings();
+  const [page,select]=useState("");
+  const [archive,showArchive]=useState(false)
+  const account=me.data as any
+  const devices=useDevices();
+  const w=words()
   const s = me.data?.settings;
   if (!s) return <Skeleton className="h-80 rounded-2xl" />;
   const privacy = (patch: Partial<VibexSettings["privacy"]>) => update.mutate({ privacy: patch });
   const notify = (patch: Partial<VibexSettings["notifications"]>) => update.mutate({ notifications: patch });
   const media = (patch: Partial<VibexSettings["media"]>) => update.mutate({ media: patch });
 
+  const sections=[
+    ["profile",w[0]==="Устройства"?"Мой профиль":t("vibex.nav.myPage"),RiUser3Line,"#9460ea"],
+    ["appearance",w[1],RiPaletteLine,"#8e64e8"],
+    ["language",w[2],RiGlobalLine,"#3192db"],
+    ["devices",w[0],RiDeviceLine,"#eea235"],
+    ["notifications",t("vibex.settings.notifications"),RiNotification3Line,"#f16a62"],
+    ["privacy",t("vibex.settings.privacy"),RiLockLine,"#8d90a4"],
+    ["media",t("vibex.settings.media"),RiImageLine,"#4799ef"],
+    ["archive","Архив историй",RiArchiveLine,"#8761db"],
+    ["info","Информация",RiInformationLine,"#737787"]
+  ] as const;
+  const row=([id,title,Icon,color]:typeof sections[number])=>(
+    <button key={id} onClick={()=>id==="archive"?showArchive(true):select(id)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-secondary">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white" style={{backgroundColor:color}}><Icon size={21}/></span>
+      <span className="flex-1">{title}</span>
+      <span className="text-text-tertiary">{id==="devices"?devices.data?.length:null}</span>
+      <RiArrowRightSLine className="size-5 text-text-tertiary"/>
+    </button>
+  );
   return (
     <div className="flex flex-col gap-4" data-testid="vibex-settings">
-      <details className="rounded-2xl bg-surface p-4"><summary className="cursor-pointer font-semibold">Профиль · @{me.data?.person.handle}</summary><HandleForm key={me.data!.person.handle} profile={{handle:me.data!.person.handle,changeAfter:(me.data as any).changeAfter}}/></details>
+      {!page?<><div className="flex flex-col items-center gap-1 py-4">
+        <Avatar name={me.data!.person.name} userId={me.data!.person.id} version={me.data!.person.avatarVersion} size={78}/>
+        <h2 className="mt-2 text-xl font-semibold">{me.data!.person.name}</h2>
+        <p className="text-sm text-text-secondary">@{me.data!.person.handle}</p>
+      </div>
+      <section className="overflow-hidden rounded-3xl bg-surface">{row(sections[0])}</section>
+      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(1).map(row)}</section></>:
+      <div className="relative flex min-h-12 items-center justify-center">
+        <button className="absolute left-0 grid size-11 place-items-center rounded-full bg-surface shadow-sm" aria-label="Назад" onClick={()=>select(page==="about"?"info":"")}><RiArrowLeftSLine/></button>
+        <h2 className="mx-12 text-center font-semibold">{page==="about"?"О вашем профиле":sections.find(x=>x[0]===page)?.[1]}</h2>
+      </div>}
+      <StoryArchive open={archive} onClose={()=>showArchive(false)}/>
+      {page==="info"&&<section className="rounded-3xl bg-surface px-4 [&_.legal]:m-0">
+        <button className="flex min-h-14 w-full items-center justify-between" onClick={()=>select("about")}>О вашем профиле<RiArrowRightSLine/></button>
+        <Legal settings/>
+      </section>}
+      {page==="about"&&<section className="flex flex-col items-center rounded-3xl bg-surface p-5">
+        <Avatar name={account.person.name} userId={account.person.id} version={account.person.avatarVersion} size={80}/>
+        <strong className="mt-4">{account.person.handle}</strong>
+        <p className="mt-2 mb-6 text-center text-sm text-text-secondary">Здесь можно узнать, когда вы присоединились к Match и какой город указали в профиле.</p>
+        {[[RiCalendarLine,"Дата присоединения",account.joinedAt?new Date(account.joinedAt).toLocaleDateString("ru-RU",{year:"numeric",month:"long"}):"Нет данных"],
+          [RiMapPinLine,"Местоположение аккаунта",account.city||"Не указано"]].map(([Icon,title,value])=>
+          <div key={title} className="flex w-full items-center gap-3 py-3"><Icon/><div>{title}<p className="text-sm text-text-secondary">{value}</p></div></div>)}
+      </section>}
+      {page==="devices"&&<Devices/>}
+      {page==="appearance"&&<AppearanceSettings/>}
+      {page==="language"&&<Languages/>}
+      {page==="profile"&&<section className="profile-details"><div className="profile-banner"><Avatar name={me.data!.person.name} userId={me.data!.person.id} version={me.data!.person.avatarVersion} size={76}/><strong>{me.data!.person.name}</strong><span>@{me.data!.person.handle}</span></div><HandleForm key={me.data!.person.handle} profile={{name:me.data!.person.name,handle:me.data!.person.handle,changeAfter:(me.data as any).changeAfter}}/><AccountAccess birthday={(me.data as any).birthday} phone={(me.data as any).phone}/></section>}
+      {page==="privacy"&&
       <Group icon={<RiLockLine />} title={t("vibex.settings.privacy")}>
         <Choice<VibexAudience>
           label={t("vibex.settings.whoMessages")}
@@ -65,7 +121,7 @@ export function VibexSettingsScreen() {
           onChange={(posts) => privacy({ posts })}
           testId="vs-posts"
         />
-        <Toggle label={t("vibex.settings.readReceipts")} hint={t("vibex.settings.readReceiptsHint")} checked={s.privacy.readReceipts} onChange={(readReceipts) => privacy({ readReceipts })} testId="vs-receipts" />
+        <Toggle label={t("vibex.settings.readReceipts")} checked={s.privacy.readReceipts} onChange={(readReceipts) => privacy({ readReceipts })} testId="vs-receipts" />
         {/* Update 2 · C3: who sees my presence (enforced by the server: «nobody» shows «был(а) недавно» to all). */}
         <Choice<"everyone" | "nobody">
           label={t("vibex.settings.presence")}
@@ -74,29 +130,21 @@ export function VibexSettingsScreen() {
             ["everyone", "vibex.settings.everyone"],
             ["nobody", "vibex.settings.nobody"],
           ]}
-          onChange={(presence) => privacy({ presence })}
+          onChange={(presence) => privacy({ presence, ...(presence==="nobody"?{alwaysOnline:false}:{}) })}
           testId="vs-presence"
         />
-        <p className="-mt-1 px-4 pb-2 text-[12.5px] text-text-tertiary">{t("vibex.settings.presenceHint")}</p>
-        {/* A future paid feature for bots: not available yet, nothing can turn it on. */}
-        <div onClick={() => toast({ title: t("vibex.inDevelopment") })} className="flex w-full cursor-default items-center gap-3 px-4 py-3 text-left opacity-70" data-testid="vs-always-online">
-          <span className="min-w-0 flex-1">
-            <span className="block text-[14.5px] text-text">{t("vibex.settings.alwaysOnline")}</span>
-            <span className="block text-[12.5px] text-text-tertiary">{t("vibex.settings.alwaysOnlineHint")}</span>
-          </span>
-          <Switch checked={false} onChange={() => undefined} label={t("vibex.settings.alwaysOnline")} />
-        </div>
+        {me.data?.person.premium&&<Toggle label="Всегда в сети" checked={!!s.privacy.alwaysOnline} onChange={alwaysOnline=>privacy({alwaysOnline,presence:alwaysOnline?"everyone":s.privacy.presence})} testId="vs-online" />}
         <Blocked ids={s.privacy.blocked} onUnblock={(id) => privacy({ blocked: s.privacy.blocked.filter((x) => x !== id) })} />
-      </Group>
+      </Group>}
 
-      <Group icon={<RiNotification3Line />} title={t("vibex.settings.notifications")}>
+      {page==="notifications"&&<Group icon={<RiNotification3Line />} title={t("vibex.settings.notifications")}>
         <Toggle label={t("vibex.settings.nMessages")} checked={s.notifications.messages} onChange={(messages) => notify({ messages })} testId="vs-n-messages" />
         <Toggle label={t("vibex.settings.nComments")} checked={s.notifications.comments} onChange={(comments) => notify({ comments })} testId="vs-n-comments" />
         <Toggle label={t("vibex.settings.nLikes")} checked={s.notifications.likes} onChange={(likes) => notify({ likes })} testId="vs-n-likes" />
         <Toggle label={t("vibex.settings.nFollows")} checked={s.notifications.follows} onChange={(follows) => notify({ follows })} testId="vs-n-follows" />
-      </Group>
+      </Group>}
 
-      <Group icon={<RiImageLine />} title={t("vibex.settings.media")}>
+      {page==="media"&&<Group icon={<RiImageLine />} title={t("vibex.settings.media")}>
         <Toggle label={t("vibex.settings.autoplay")} checked={s.media.autoplay} onChange={(autoplay) => media({ autoplay })} testId="vs-autoplay" />
         <Choice<"auto" | "high" | "saver">
           label={t("vibex.settings.quality")}
@@ -109,24 +157,15 @@ export function VibexSettingsScreen() {
           onChange={(quality) => media({ quality })}
           testId="vs-quality"
         />
-      </Group>
-      <section className="rounded-3xl bg-surface px-4">
-        <h2 className="pt-4 text-sm font-medium text-text-secondary">Информация</h2>
-        {rows.map((label,i)=><button key={label} className="flex min-h-14 w-full items-center justify-between text-left" onClick={()=>select(i)}>{label}<RiArrowRightSLine/></button>)}
-      </section>
-      {info!==null&&<Sheet open title={rows[info]} onClose={()=>select(null)}>
-       {info===0?<p>{me.data?.person.name} · @{me.data?.person.handle}</p>:info===1?
-        <p>В демоверсии Match профиль, публикации, переписки и файлы хранятся на сервере. Для входа используется cookie браузера. Не отправляйте конфиденциальные данные.</p>:
-        <p>Версия для тестирования. После выхода или удаления cookie доступ по имени восстановить нельзя. Публикации и сообщения сохраняются.</p>}
-      </Sheet>}
+      </Group>}
     </div>
   );
 }
 
 function Group({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-tile">
-      <h2 className="flex items-center gap-2 px-4 pb-1 pt-3.5 text-[13px] font-semibold uppercase tracking-wide text-text-tertiary [&_svg]:size-4">
+    <section className="overflow-hidden rounded-3xl bg-surface">
+      <h2 className="sr-only flex items-center gap-2 px-4 pb-1 pt-3.5 text-[13px] font-semibold uppercase tracking-wide text-text-tertiary [&_svg]:size-4">
         {icon}
         {title}
       </h2>
@@ -149,26 +188,9 @@ function Toggle({ label, hint, checked, onChange, testId }: { label: string; hin
 
 function Choice<V extends string>({ label, value, options, onChange, testId }: { label: string; value: V; options: [V, MessageKey][]; onChange: (v: V) => void; testId: string }) {
   const t = useT();
-  return (
-    <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center" data-testid={testId}>
-      <span className="min-w-0 flex-1 text-[14.5px] text-text">{label}</span>
-      <div className="flex rounded-xl bg-surface-secondary p-0.5" role="radiogroup" aria-label={label}>
-        {options.map(([v, key]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={value === v}
-            onClick={() => onChange(v)}
-            className={cx("h-8 flex-1 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium transition", value === v ? "bg-surface text-text shadow-sm" : "text-text-secondary hover:text-text")}
-            data-testid={`${testId}-${v}`}
-          >
-            {t(key)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  return <label className="privacy-row" data-testid={testId}><span>{label}</span>
+  <select value={value} onChange={e=>onChange(e.target.value as V)} aria-label={label}>
+  {options.map(([v,key])=><option key={v} value={v}>{t(key)}</option>)}</select></label>
 }
 
 function Blocked({ ids, onUnblock }: { ids: string[]; onUnblock: (id: string) => void }) {
@@ -176,7 +198,7 @@ function Blocked({ ids, onUnblock }: { ids: string[]; onUnblock: (id: string) =>
   return (
     <div className="px-4 py-3" data-testid="vs-blocked">
       <div className="flex items-center gap-2 text-[14.5px] text-text">
-        <RiUserForbidLine className="size-[18px] text-text-secondary" />
+
         <span className="flex-1">{t("vibex.settings.blocked")}</span>
         <span className="text-[13px] text-text-tertiary">{ids.length}</span>
       </div>
@@ -186,11 +208,7 @@ function Blocked({ ids, onUnblock }: { ids: string[]; onUnblock: (id: string) =>
             <BlockedRow key={id} id={id} onUnblock={() => onUnblock(id)} />
           ))}
         </div>
-      ) : (
-        <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-text-tertiary">
-          <RiChat3Line className="size-3.5" /> {t("vibex.settings.blockedHint")}
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

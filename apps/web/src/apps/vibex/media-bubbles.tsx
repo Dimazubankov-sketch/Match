@@ -1,3 +1,4 @@
+import {useVibex} from "./store"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RiPauseFill, RiPlayFill } from "@remixicon/react";
 import type { VibexFileDto } from "@voidex/shared";
@@ -8,7 +9,7 @@ import { claimPlayback, pausedPlayback, releasePlayback } from "./playback";
 import { useFileUrl } from "./data";
 import { formatDuration } from "./recorder";
 
-const BARS = 36;
+const BARS = 18;
 
 /**
  * Step 2.5: one voice message / circle plays with sound at a time — starting
@@ -123,6 +124,9 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
     },
     [],
   );
+  const speed=useVibex(s=>s.circleSpeed)
+  const rate=useVibex(s=>s.setCircleSpeed)
+  useEffect(()=>{if(audio.current)audio.current.playbackRate=speed},[speed,src])
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [played, setPlayed] = useState(() => mine || playedSet().has(file.id));
@@ -132,7 +136,7 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
   const toggle = () => {
     const a = audio.current;
     if (!a) return;
-    if (a.paused) void a.play();
+    if (a.paused) void a.play().catch(()=>setPlaying(false));
     else a.pause();
   };
   const length = () => {
@@ -156,7 +160,7 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
     <div className="flex w-[240px] max-w-full items-center gap-2.5 px-1.5 py-1" data-testid="voice-message" data-played={played || undefined} data-playing={playing || undefined}>
       <button
         type="button"
-        onClick={toggle}
+        onClick={e=>{e.stopPropagation();toggle()}}
         disabled={!src}
         aria-label={playing ? t("vibex.voice.pause") : t("vibex.voice.play")}
         className={cx("flex size-10 shrink-0 items-center justify-center rounded-full", mine ? "bg-white text-primary" : "bg-primary text-white")}
@@ -195,16 +199,15 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
           {peaks.map((v, i) => (
             <span
               key={i}
+              data-heard={pos>0&&i/BARS<=pos}
               className={cx("w-[3px] flex-1 rounded-full", i / BARS <= pos ? (mine ? "bg-white" : "bg-primary") : mine ? "bg-white/45" : "bg-primary/30")}
               style={{ height: `${Math.round(v * 100)}%` }}
             />
           ))}
         </div>
-        <span className={cx("flex items-center gap-1.5 text-[11.5px] tabular-nums", mine ? "text-white/80" : "text-text-tertiary")}>
-          <span data-testid="voice-duration">{formatDuration(playing || pos > 0 ? pos * total : total)}</span>
-          {!played && <span className="size-1.5 rounded-full bg-primary" aria-label={t("vibex.voice.unplayed")} data-testid="voice-unplayed" />}
-        </span>
       </div>
+      <button type="button" className="voice-rate" aria-label={"Скорость воспроизведения "+speed+"x"} onClick={e=>{e.stopPropagation();rate(speed===1?1.5:speed===1.5?2:1)}}>{speed}x</button>
+      <span className="voice-clock" data-testid="voice-duration">{formatDuration(playing || pos > 0 ? pos * total : total)}{!played&&" •"}</span>
       {src && (
         <audio
           ref={audio}
@@ -216,7 +219,7 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
             if (Number.isFinite(d) && d > 0) setReal(Math.round(d * 1000));
           }}
           onPlay={(e) => {
-            takeOver(e.currentTarget);
+            e.currentTarget.playbackRate=speed;takeOver(e.currentTarget);
             played0.current = e.currentTarget;
             if (playback) claimPlayback({ ...playback, kind: "voice", el: e.currentTarget });
             setPlaying(true);

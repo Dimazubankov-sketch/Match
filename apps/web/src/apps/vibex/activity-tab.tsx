@@ -53,7 +53,7 @@ function group(items: VibexActivityDto[]): Group[] {
   return out;
 }
 
-const TEXT: Record<VibexActivityDto["type"], MessageKey> = {
+const TEXT: Record<Exclude<VibexActivityDto["type"],"mention">, MessageKey> = {
   follow: "vibex.activity.follow",
   like: "vibex.activity.like",
   repost: "vibex.activity.repost",
@@ -165,7 +165,7 @@ function ActivityRow({ items }: { items: VibexActivityDto[] }) {
       </span>
       <span className="min-w-0 flex-1 text-[14px] leading-snug">
         <span className="font-semibold">{it.actor.name}</span>
-        {others > 0 && <span> {t("vibex.activity.andMore", { n: others })}</span>} <span className="text-text">{t(TEXT[it.type], { title: it.chatTitle ?? "" })}</span>
+        {others > 0 && <span> {t("vibex.activity.andMore", { n: others })}</span>} <span className="text-text">{it.type==="mention"?(it.chatId?"упоминает вас в чате":it.storyId?"упоминает вас в истории":"упоминает вас в публикации"):t(TEXT[it.type], { title: it.chatTitle ?? "" })}</span>
         {(it.type === "comment" || it.type === "reply") && it.postText && <span className="text-text-secondary"> «{it.postText.slice(0, 60)}»</span>}{" "}
         <span className="whitespace-nowrap text-text-tertiary">{formatRelative(it.createdAt, lang)}</span>
       </span>

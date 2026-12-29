@@ -8,7 +8,7 @@ import { PASSWORD_MAX } from "./validation/password.js";
  */
 
 /** At most this many Vibex profiles stay signed in in one browser (one VOIDEX session). */
-export const VIBEX_PROFILES_MAX = 5;
+export const VIBEX_PROFILES_MAX = 4;
 /** The web client sends the chosen Vibex sign-in in this header on every /api/vibex request. */
 export const VIBEX_SESSION_HEADER = "x-vibex-session";
 /** A Vibex mail code: 6 digits, valid this long. */
@@ -40,6 +40,7 @@ export interface VibexCodeSentDto {
 
 /** One Vibex profile signed in in this browser. Tokens stay in an httpOnly cookie, never here. */
 export interface VibexSignedInDto {
+  premium?: boolean
   sessionId: string;
   profileId: string;
   firstName: string;

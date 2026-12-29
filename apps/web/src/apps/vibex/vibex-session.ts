@@ -57,10 +57,11 @@ export const useVibexSession = create<VibexSessionState>((set) => ({
 /** Drops everything Vibex cached for the previous profile, so nothing of it shows for the next one. */
 function forgetVibexData() {
   queryClient.removeQueries({ queryKey: ["vibex"] });
+  queryClient.removeQueries({queryKey:["match-avatar"]});
 }
 
 export function useVibexProfiles(enabled = true) {
-  return useQuery({ queryKey: PROFILES_KEY, queryFn: () => api.get<VibexSignedInDto[]>("/api/vibex/auth/profiles"), staleTime: 30_000, enabled });
+  return useQuery({ queryKey: PROFILES_KEY, queryFn: () => api.get<VibexSignedInDto[]>("/api/vibex/auth/profiles"), staleTime: 30_000, refetchInterval: 20000, refetchOnWindowFocus:"always", enabled });
 }
 
 /** Picks the active profile once the list is known: the remembered one, else the first. */

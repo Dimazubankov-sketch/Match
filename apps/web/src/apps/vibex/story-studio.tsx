@@ -1,0 +1,399 @@
+import {Mentions} from "./mentions"
+import {useEffect,useRef,useState,useLayoutEffect,type PointerEvent} from "react"
+import {createPortal} from "react-dom"
+import {RiCameraSwitchLine,RiFlashlightLine,RiImageLine,RiCloseLine,RiPencilLine,RiArrowGoBackLine,RiEraserLine,RiArrowRightLine,RiAlignCenter,RiDeleteBinLine,RiEmotionHappyLine,RiVolumeMuteLine,RiVolumeUpLine,RiContrast2Line,RiArrowUpSLine,RiCheckLine,RiSettings3Line} from "@remixicon/react"
+import {useVibexMe,uploadLimit,checkVibexFile,publishStory} from "./data"
+import "./story-studio.css"
+
+const W=1080,H=1920
+const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n))
+function encode(c:HTMLCanvasElement,png=false){
+ return new Promise<File>((resolve,reject)=>c.toBlob(b=>b?resolve(new File([b],png?"ink.png":"story.jpg",{type:b.type})):reject(),png?"image/png":"image/jpeg",.92))
+}
+function surface(){
+ const c=document.createElement("canvas")
+ c.width=W;c.height=H
+ return c
+}
+function cover(c:HTMLCanvasElement,media:HTMLVideoElement|HTMLImageElement,mirror=false){
+ const ctx=c.getContext("2d")!
+ const w=media instanceof HTMLVideoElement?media.videoWidth:media.naturalWidth,h=media instanceof HTMLVideoElement?media.videoHeight:media.naturalHeight
+ const scale=Math.max(W/w,H/h)
+ ctx.save()
+ if(mirror){ctx.translate(W,0);ctx.scale(-1,1)}
+ ctx.drawImage(media,(W-w*scale)/2,(H-h*scale)/2,w*scale,h*scale)
+ ctx.restore()
+}
+export function StoryComposer({open,onClose}:{open:boolean;onClose:()=>void}){
+ return open?createPortal(<Studio close={onClose}/>,document.body):null
+}
+function Studio({close}:{close:()=>void}){
+ const [media,setMedia]=useState<File|"blank"|null>(null)
+ return <div className="studio" data-gesture-owner role="dialog" aria-modal="true" aria-label="Новая история">
+  {media?<Editor media={media} back={()=>setMedia(null)} close={close}/>:<Camera close={close} choose={setMedia}/>}
+ </div>
+}
+const invalid=(file:File)=>file.size>uploadLimit()?"Превышен лимит загрузки":!file.size||checkVibexFile(file,"story")?"Нужны фото JPG, PNG, WebP или видео MP4, MOV, WebM":""
+function Camera({close,choose}:{close:()=>void;choose:(f:File|"blank")=>void}){
+ const [front,flip]=useState(false),[video,mode]=useState(false),[ready,setReady]=useState(false)
+ const [error,err]=useState(""),[recording,record]=useState(false),[options,settings]=useState(false)
+ const [mic,sound]=useState(true),[torch,flash]=useState(false),[light,available]=useState(false)
+ const screen=useRef<HTMLCanvasElement>(null)
+ const preview=useRef<HTMLVideoElement>(null),gallery=useRef<HTMLInputElement>(null),native=useRef<HTMLInputElement>(null)
+ const rec=useRef<MediaRecorder|null>(null),hold=useRef<number>(0),held=useRef(false),pending=useRef(false)
+ const [seconds,tick]=useState(0)
+ function select(f?:File){
+  if(!f)return
+  const bad=invalid(f)
+  if(bad)err(bad)
+  else choose(f)
+ }
+ useEffect(()=>{
+  let frame=0,tick=0,shown=false
+  let disposed=false,stream:MediaStream|undefined
+  const el=preview.current!
+  setReady(false);err("");flash(false);available(false)
+  async function start(){
+   try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:front?"user":"environment"},width:{ideal:1920},height:{ideal:1080}}})
+    if(disposed){stream.getTracks().forEach(t=>t.stop());return}
+    el.srcObject=stream
+    available(!!(stream.getVideoTracks()[0].getCapabilities?.() as any)?.torch)
+    await el.play()
+    function paint(){
+     if(disposed)return
+     if(el.readyState>=2&&el.videoWidth&&el.videoHeight&&screen.current){
+      cover(screen.current,el,front)
+      if(!shown){shown=true;setReady(true)}
+     }
+     if(el.requestVideoFrameCallback)frame=el.requestVideoFrameCallback(paint)
+     else tick=requestAnimationFrame(paint)
+    }
+    paint()
+   }catch{if(!disposed)err("Камера недоступна. Разрешите доступ или выберите файл из галереи.")}
+  }
+  void start()
+  return ()=>{
+   disposed=true
+   el.cancelVideoFrameCallback?.(frame);cancelAnimationFrame(tick)
+   clearTimeout(hold.current)
+   pending.current=false
+   if(rec.current?.state==="recording"){rec.current.onstop=null;rec.current.stop()}
+   rec.current?.stream.getTracks().forEach(t=>t.stop())
+   stream?.getTracks().forEach(t=>t.stop())
+   el.srcObject=null
+  }
+ },[front])
+ useEffect(()=>{
+  if(!recording)return
+  const start=Date.now()
+  const timer=setInterval(()=>tick(Math.floor((Date.now()-start)/1000)),250)
+  return ()=>clearInterval(timer)
+ },[recording])
+ const stop=()=>{
+  pending.current=false
+  if(rec.current?.state==="recording")rec.current.stop()
+ }
+ async function startVideo(){
+  if(!ready||pending.current||recording)return
+  if(!window.MediaRecorder){native.current!.accept="video/*";native.current!.click();return}
+  pending.current=true
+  let audio:MediaStream|undefined
+  try{
+   if(mic)audio=await navigator.mediaDevices.getUserMedia({audio:true})
+   if(!pending.current){audio?.getTracks().forEach(t=>t.stop());return}
+   const stream=preview.current!.srcObject as MediaStream
+   const tracks=new MediaStream([...stream.getVideoTracks(),...(audio?.getAudioTracks()||[])])
+   const mimeType=["video/mp4","video/webm"].find(type=>MediaRecorder.isTypeSupported(type))
+   const r=rec.current=new MediaRecorder(tracks,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:3000000})
+   const chunks:Blob[]=[]
+   let size=0
+   r.ondataavailable=e=>{chunks.push(e.data);size+=e.data.size;if(size>46_000_000)stop()}
+   r.onstop=()=>{
+    audio?.getTracks().forEach(t=>t.stop())
+    pending.current=false;record(false)
+    if(preview.current)select(new File(chunks,"camera."+(r.mimeType.includes("mp4")?"mp4":"webm"),{type:r.mimeType}))
+   }
+   r.start(500);tick(0);record(true);err("")
+  }catch{
+   pending.current=false;audio?.getTracks().forEach(t=>t.stop())
+   if(mic){sound(false);err("Не удалось начать запись. Повторите без микрофона или проверьте доступ.")}
+   else err("Не удалось включить запись. Используйте камеру телефона.")
+  }
+ }
+ async function snap(){
+  try{const c=surface();cover(c,preview.current!,front);select(await encode(c))}catch{err("Не удалось сделать снимок")}
+ }
+ function down(e:PointerEvent<HTMLButtonElement>){
+  if(video||recording||!ready)return
+  e.currentTarget.setPointerCapture(e.pointerId)
+  held.current=false
+  hold.current=window.setTimeout(()=>{held.current=true;void startVideo()},320)
+ }
+ function up(){
+  clearTimeout(hold.current)
+  if(held.current){held.current=false;stop()}
+  else if(recording||pending.current)stop()
+  else if(video)void startVideo()
+  else void snap()
+ }
+ return <>
+  <div className="st-frame camera">
+   <video ref={preview} playsInline muted autoPlay className="st-camera-source" aria-hidden/>
+   <canvas ref={screen} width={W} height={H} className="st-media"/>
+   <div className="st-top">
+    <button aria-label="Закрыть" onClick={close}><RiCloseLine/></button>
+    {recording?<b>● {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</b>:<button disabled={!light} aria-label="Фонарик" aria-pressed={torch} onClick={async()=>{
+     try{await (preview.current!.srcObject as MediaStream).getVideoTracks()[0].applyConstraints({advanced:[{torch:!torch} as MediaTrackConstraintSet]});flash(!torch)}catch{err("Фонарик недоступен")}
+    }}><RiFlashlightLine/></button>}
+    <button disabled={recording} aria-label="Настройки камеры" onClick={()=>settings(!options)}><RiSettings3Line/></button>
+   </div>
+   {options&&<div className="st-settings">
+    <button onClick={()=>{sound(!mic);settings(false)}}>{mic?<RiVolumeUpLine/>:<RiVolumeMuteLine/>}Микрофон {mic?"вкл.":"выкл."}</button>
+    <button onClick={()=>native.current?.click()}>Камера телефона</button>
+   </div>}
+   {!recording&&<button className="blank-story" aria-label="Текстовая история" onClick={()=>choose("blank")}>Aa</button>}
+   {error&&<div className="st-error" role="alert">{error}{!ready&&<button onClick={()=>native.current?.click()}>Снять на телефон</button>}</div>}
+   <button className="shutter" disabled={!ready} aria-label={recording?"Остановить":video?"Записать видео":"Снять фото"} data-rec={recording} data-video={video}
+    onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{clearTimeout(hold.current);if(held.current)stop()}} onContextMenu={e=>e.preventDefault()} onClick={e=>{if(!e.detail)up()}}><i/></button>
+  </div>
+  <div className="st-foot">
+   <button aria-label="Галерея" disabled={recording} onClick={()=>gallery.current?.click()}><RiImageLine/></button>
+   <div className="st-modes">{["Фото","Видео"].map((label,i)=><button key={label} disabled={recording} aria-pressed={video===!!i} onClick={()=>mode(!!i)}>{label}</button>)}</div>
+   <button aria-label="Сменить камеру" disabled={recording} onClick={()=>flip(!front)}><RiCameraSwitchLine/></button>
+  </div>
+  <input hidden type="file" accept="image/*,video/*" ref={gallery} onChange={e=>{select(e.target.files?.[0]);e.target.value=""}}/>
+  <input hidden type="file" accept={video?"video/*":"image/*"} capture={front?"user":"environment"} ref={native} onChange={e=>{select(e.target.files?.[0]);e.target.value=""}}/>
+ </>
+}
+
+const palette=["#ffffff","#18181b","#6d33ff","#27adff","#32d280","#ffdc30","#ff8b32","#ff395e","#fb72d9"]
+const fonts=[["Классика","700","Arial, sans-serif"],["Modern","400","system-ui"],["Роман","italic bold","Georgia, serif"],["Моно","bold","monospace"],["Перо","italic","cursive"]]
+type Label={id:string;x:number;y:number;size:number;angle:number;align:CanvasTextAlign;color:string;bg:boolean;font:number;text:string}
+type Pt={x:number;y:number}
+type Stroke={points:Pt[];size:number;color:string;brush:number}
+type Rect={x:number;y:number;w:number;h:number;angle:number;id:string}
+const blank=():Label=>({id:crypto.randomUUID(),x:W/2,y:H/2,size:84,angle:0,align:"center",color:"#ffffff",bg:false,font:0,text:""})
+function drawPath(ctx:CanvasRenderingContext,s:Stroke){
+ ctx.save()
+ ctx.lineWidth=s.size
+ ctx.strokeStyle=s.color;ctx.lineJoin=ctx.lineCap="round"
+ if(s.brush===1){ctx.globalAlpha=.5;ctx.lineWidth*=2}
+ if(s.brush===2){ctx.shadowColor=s.color;ctx.shadowBlur=s.size;ctx.strokeStyle="#ffffff"}
+ if(s.brush===3)ctx.globalCompositeOperation="destination-out"
+ const [first,...pts]=s.points
+ ctx.beginPath();ctx.moveTo(first.x,first.y);ctx.lineTo(first.x+.01,first.y)
+ for(const p of pts)ctx.lineTo(p.x,p.y)
+ ctx.stroke()
+ ctx.restore()
+}
+function drawLabel(ctx:CanvasRenderingContext,l:Label):Rect{
+ const [,weight,family]=fonts[l.font]
+ ctx.save()
+ ctx.font=weight+" "+l.size+"px "+family
+ ctx.translate(l.x,l.y);ctx.rotate(l.angle*Math.PI/180)
+ ctx.textAlign=l.align;ctx.textBaseline="middle"
+ const lines:string[]=[]
+ for(const segment of l.text.split("\n")){
+  let row=""
+  for(const letter of segment){
+   if(row&&ctx.measureText(row+letter).width>W-120){lines.push(row);row=""}
+   row+=letter
+  }
+  lines.push(row)
+ }
+ const step=l.size*1.2,w=Math.max(...lines.map(row=>ctx.measureText(row).width))+48,h=step*lines.length+20
+ const scale=Math.min(1,(H-180)/h)
+ ctx.scale(scale,scale)
+ if(l.bg){
+  ctx.fillStyle=l.color==="#18181b"?"#ffffff":"#16151bce"
+  ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,22);ctx.fill()
+ }else{ctx.shadowColor="#0008";ctx.shadowBlur=7;ctx.shadowOffsetY=2}
+ ctx.fillStyle=l.color
+ lines.forEach((row,i)=>ctx.fillText(row,l.align==="center"?0:l.align==="left"?24-w/2:w/2-24,(i-(lines.length-1)/2)*step))
+ ctx.restore()
+ return {x:l.x,y:l.y,w:w*scale,h:h*scale,angle:l.angle,id:l.id}
+}
+function hit(r:Rect,p:Pt){
+ const a=-r.angle*Math.PI/180,dx=p.x-r.x,dy=p.y-r.y
+ return Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<=Math.max(55,r.w/2)&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<=Math.max(55,r.h/2)
+}
+function Colors({color,set}:{color:string;set:(color:string)=>void}){
+ return <div className="ink-colors">
+  <label><input type="color" aria-label="Выбрать цвет" value={color} onChange={e=>set(e.target.value)}/></label>
+  {palette.map(c=><button key={c} style={{background:c}} aria-pressed={color===c} aria-label={c} onClick={()=>set(c)}/>)}
+ </div>
+}
+function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>void}){
+ const video=media!=="blank"&&(/video/.test(media.type)||/\.(webm|mp4|mov)$/i.test(media.name))
+ const [url,src]=useState(""),[ready,loaded]=useState(media==="blank"),[muted,mute]=useState(true)
+ const [labels,setLabels]=useState<Label[]>([]),[draft,edit]=useState<Label|null>(media==="blank"?blank:null)
+ const pro=useVibexMe().data?.person.premium
+ const [options,tune]=useState(false),[hours,duration]=useState(24),[link,setLink]=useState(''),[ad,promote]=useState(false)
+ const [caption,describe]=useState(""),[strokes,ink]=useState<Stroke[]>([])
+ const [drawing,draw]=useState(false),[color,paint]=useState("#ffffff"),[size,resize]=useState(14),[brush,pen]=useState(0)
+ const [stickers,show]=useState(false),[collapsed,collapse]=useState(false),[bg,background]=useState(0)
+ const [error,err]=useState(""),[busy,progress]=useState<number|null>(null)
+ const publishing=useRef(false)
+ const photo=useRef<HTMLImageElement>(null),canvas=useRef<HTMLCanvasElement>(null)
+ const rects=useRef<Rect[]>([]),gesture=useRef<{start:Pt;label?:Label;line?:Stroke;moved?:boolean;pointer:number}|null>(null)
+ const [dragging,drag]=useState(false)
+ const backgrounds=[["#c771ff","#5432df"],["#ff8757","#db2280"],["#167bd4","#26d5b2"],["#25262d","#0b0b0d"]]
+ useEffect(()=>{
+  if(media==="blank")return
+  const u=URL.createObjectURL(media);src(u)
+  return ()=>URL.revokeObjectURL(u)
+ },[media])
+ useLayoutEffect(()=>{
+  const c=canvas.current!,ctx=c.getContext("2d")!
+  ctx.clearRect(0,0,W,H)
+  strokes.forEach(s=>drawPath(ctx,s))
+  rects.current=labels.filter(l=>l.id!==draft?.id).map(l=>drawLabel(ctx,l))
+ },[labels,strokes,draft?.id])
+ function point(e:PointerEvent){
+  const r=e.currentTarget.getBoundingClientRect()
+  return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}
+ }
+ function start(e:PointerEvent<HTMLCanvasElement>){
+  if(busy!==null||!e.isPrimary)return
+  if(stickers){show(false);return}
+  const p=point(e),id=[...rects.current].reverse().find(r=>hit(r,p))?.id
+  const line=drawing?{points:[p],size,color,brush}:undefined
+  gesture.current={start:p,label:line?undefined:labels.find(l=>l.id===id),line,pointer:e.pointerId}
+  if(line)ink([...strokes,line])
+  e.currentTarget.setPointerCapture(e.pointerId)
+ }
+ function move(e:PointerEvent<HTMLCanvasElement>){
+  const g=gesture.current
+  if(!g||g.pointer!==e.pointerId)return
+  const p=point(e),dx=p.x-g.start.x,dy=p.y-g.start.y
+  if(g.line){
+   g.line.points.push(p)
+   ink(prev=>[...prev])
+  }else if(g.label&&(g.moved||Math.hypot(dx,dy)>12)){
+   g.moved=true;drag(true)
+   const l=g.label
+   setLabels(prev=>prev.map(x=>x.id===l.id?{...x,x:clamp(l.x+dx,30,W-30),y:clamp(l.y+dy,30,H-30)}:x))
+  }
+ }
+ function end(e:PointerEvent<HTMLCanvasElement>){
+  const g=gesture.current
+  if(!g||g.pointer!==e.pointerId)return
+  gesture.current=null;drag(false)
+  if(!g.line&&!g.moved)edit(g.label??blank())
+ }
+ function update(fields:Partial<Label>){edit(d=>d?{...d,...fields}:d)}
+ function finish(remove=false){
+  if(!draft)return
+  if(remove||draft.text.trim())setLabels(prev=>[...prev.filter(l=>l.id!==draft.id),...remove?[]:[draft]])
+  edit(null)
+ }
+ async function post(){
+  if(!ready||busy!==null||publishing.current)return
+  if(media==="blank"&&!labels.length&&!strokes.length){edit(blank());return}
+  const href=pro?(link.trim()||caption.match(/https?:\/\/[^\s]+/i)?.[0]||''):''
+  if(href){try{if(!['http:','https:'].includes(new URL(href).protocol))throw Error()}catch{err("Укажите ссылку с https://");return}}
+  publishing.current=true;err("");progress(0)
+  try{
+   let file:File,overlay:File|null=null
+   if(video&&media!=="blank"){
+    file=media
+    if(labels.length||strokes.length)overlay=await encode(canvas.current!,true)
+   }else{
+    const c=surface(),ctx=c.getContext("2d")!
+    if(media==="blank"){
+     const g=ctx.createLinearGradient(0,0,0,H)
+     backgrounds[bg].forEach((v,i)=>g.addColorStop(i,v))
+     ctx.fillStyle=g;ctx.fillRect(0,0,W,H)
+    }else cover(c,photo.current!)
+    ctx.drawImage(canvas.current!,0,0)
+    file=await encode(c)
+   }
+   await publishStory(file,overlay,caption,progress,labels.map(l=>l.text).join(" "),pro?{hours,ad,link:href}:{})
+   close()
+  }catch{publishing.current=false;err("Не получилось опубликовать. Проверьте соединение и повторите.");progress(null)}
+ }
+ const failure=()=>err("Не удаётся открыть файл. Попробуйте другой формат.")
+ return <>
+  <div className="st-frame" style={{background:media==="blank"?"linear-gradient("+backgrounds[bg].join(",")+")":"#141414"}}>
+   {url&&(video?<video className="st-media" src={url} muted={muted} playsInline autoPlay loop onLoadedMetadata={()=>loaded(true)} onError={failure}/>:<img className="st-media" ref={photo} alt="" src={url} onLoad={()=>loaded(true)} onError={failure}/>)}
+   <canvas className="st-media" ref={canvas} width={W} height={H} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={()=>{gesture.current=null;drag(false)}}/>
+   {error&&<div className="st-error" role="alert">{error}</div>}
+   {busy===null&&!draft&&!drawing&&!dragging&&<>
+    <button className="st-close" aria-label="Назад" onClick={back}><RiCloseLine/></button>
+    <div className="st-tools" data-mini={collapsed}>
+     <button onClick={()=>edit(blank())}><span>Текст</span><b>Aa</b></button>
+     <button onClick={()=>show(!stickers)}><span>Стикеры</span><RiEmotionHappyLine/></button>
+     {video&&<button onClick={()=>mute(!muted)}><span>Звук превью</span>{muted?<RiVolumeMuteLine/>:<RiVolumeUpLine/>}</button>}
+     {media==="blank"&&<button onClick={()=>background((bg+1)%backgrounds.length)}><span>Фон</span><RiContrast2Line/></button>}
+     <button onClick={()=>edit({...blank(),text:"@"})}><span>Упомянуть</span><b>@</b></button>
+     <button onClick={()=>{show(false);draw(true)}}><span>Рисовать</span><RiPencilLine/></button>
+     <button aria-label="Подписи инструментов" onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
+    </div>
+    {stickers&&<div className="st-stickers">{["❤️","🔥","✨","👏","🥹","😎","🥳","💜","🫶","😂","👀","💯"].map(text=><button key={text} onClick={()=>{setLabels([...labels,{...blank(),size:168,text}]);show(false)}}>{text}</button>)}</div>}
+    {pro&&options&&<div className="story-options">
+     <label>Время показа<select aria-label="Время показа" value={hours} onChange={e=>duration(+e.target.value)}>{Array.from({length:43},(_,i)=>i+6).map(h=><option key={h} value={h}>{h} ч</option>)}</select></label>
+     <input type="url" maxLength={2000} placeholder="Ссылка https://…" value={link} onChange={e=>setLink(e.target.value)}/>
+     <label>Реклама<input type="checkbox" checked={ad} onChange={e=>promote(e.target.checked)}/></label>
+     <button onClick={()=>tune(false)}>Готово</button>
+    </div>}
+    <Mentions field="caption" value={caption} change={describe} bottom={65}/><input data-mention="caption" className="st-caption" placeholder="Добавьте подпись…" value={caption} maxLength={260} onChange={e=>describe(e.target.value)}/>
+   </>}
+   {drawing&&<>
+    <div className="st-top">
+     <button aria-label="Отменить штрих" disabled={!strokes.length} onClick={()=>ink(strokes.slice(0,-1))}><RiArrowGoBackLine/></button>
+     <button className="st-done" onClick={()=>draw(false)}>Готово</button>
+    </div>
+    <input className="st-range" aria-label="Размер кисти" type="range" min={3} max={96} value={size} onChange={e=>resize(+e.target.value)}/>
+    <div className="ink-tray">
+     <div className="st-row">{["Перо","Маркер","Неон",<RiEraserLine/>].map((v,i)=><button key={i} aria-label={i===3?"Ластик":String(v)} aria-pressed={brush===i} onClick={()=>pen(i)}>{v}</button>)}</div>
+     <Colors color={color} set={paint}/>
+    </div>
+   </>}
+   {draft&&<TextPanel value={draft} update={update} finish={finish} cancel={()=>edit(null)}/>}
+  </div>
+  <div className="st-foot">
+   {busy!==null?<div role="status">{busy===1?"Публикуем…":busy>0?"Загрузка "+Math.floor(100*busy)+"%":"Подготовка…"}</div>:
+    !draft&&!drawing?<>{pro&&<button className="px-3" aria-label="Настройки истории" onClick={()=>tune(!options)}>{hours} ч{ad?" · Реклама":""} ▾</button>}<button className="story-send" disabled={!ready} onClick={post}><RiCheckLine/>Ваша история</button>
+    <button className="story-arrow" aria-label="Опубликовать историю" disabled={!ready} onClick={post}><RiArrowRightLine/></button></>:null}
+  </div>
+ </>
+}
+function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial<Label>)=>void;finish:(remove?:boolean)=>void;cancel:()=>void}){
+ const [tab,select]=useState("Шрифт")
+ const [,weight,fontFamily]=fonts[d.font]
+ const el=useRef<HTMLTextAreaElement>(null)
+ useLayoutEffect(()=>{
+  el.current?.focus({preventScroll:true})
+  const vv=window.visualViewport,box=el.current!.parentElement!
+  const resize=()=>{
+   const r=box.parentElement!.getBoundingClientRect()
+   box.style.bottom=Math.max(0,r.bottom-((vv?.height??innerHeight)+(vv?.offsetTop??0)))+"px"
+   box.style.top=Math.max(0,(vv?.offsetTop??0)-r.top)+"px"
+  }
+  resize()
+  vv?.addEventListener("resize",resize);vv?.addEventListener("scroll",resize)
+  return ()=>{vv?.removeEventListener("resize",resize);vv?.removeEventListener("scroll",resize)}
+ },[])
+ return <div className="st-write" onPointerDown={e=>{if((e.target as Element).closest("button"))e.preventDefault()}}>
+  <div className="st-top">
+   <button onClick={cancel} aria-label="Отмена"><RiCloseLine/></button>
+   <button aria-label="Удалить надпись" onClick={()=>finish(true)}><RiDeleteBinLine/></button>
+   <button className="st-done" onClick={()=>finish()}>Готово</button>
+  </div>
+  <input className="st-range" aria-label="Размер шрифта" type="range" min={36} max={190} value={d.size} onChange={e=>update({size:+e.target.value})}/>
+  <Mentions field="label" value={d.text} change={text=>update({text})} bottom={145}/><textarea data-mention="label" ref={el} aria-label="Текст истории" maxLength={260} rows={Math.min(4,d.text.split("\n").length+Math.floor(d.text.length*d.size/1750))} value={d.text} onChange={e=>update({text:e.target.value})}
+   style={{fontFamily,fontSize:d.size/10.8+"cqw",fontStyle:weight.includes("italic")?"italic":"normal",fontWeight:weight.includes("bold")?700:weight==="italic"?400:weight,textAlign:d.align as any,color:d.color,background:d.bg?(d.color==="#18181b"?"white":"#15151bca"):"transparent"}}/>
+  <div className="st-text-settings">
+   {tab==="Шрифт"?<div className="st-fonts">{fonts.map(([name,w,f],i)=><button key={name} style={{fontFamily:f,fontStyle:w.includes("italic")?"italic":"normal"}} aria-pressed={d.font===i} onClick={()=>update({font:i})}>{name}</button>)}</div>:
+    tab==="Цвет"?<Colors color={d.color} set={color=>update({color})}/>:<input aria-label="Угол" type="range" min={-180} max={180} value={d.angle} onChange={e=>update({angle:+e.target.value})}/>}
+   <div className="st-row">
+    <button aria-label="Шрифт" aria-pressed={tab==="Шрифт"} onClick={()=>select("Шрифт")}>Аа</button>
+    <button aria-label="Цвет" onClick={()=>select("Цвет")}><i/></button>
+    <button aria-label="Повернуть" onClick={()=>select("Угол")}>{d.angle}°</button>
+    <button aria-label="Выравнивание" onClick={()=>update({align:d.align==="center"?"left":d.align==="left"?"right":"center"})}><RiAlignCenter/></button>
+    <button aria-label="Подложка" aria-pressed={d.bg} onClick={()=>update({bg:!d.bg})}><RiContrast2Line/></button>
+   </div>
+  </div>
+ </div>
+}

@@ -24,6 +24,7 @@ import {
   RiCheckLine,
   RiImage2Line,
 } from "@remixicon/react";
+import {BusinessCard,BusinessEditor} from "./business"
 import { VIBEX_BIO_MAX, VIBEX_CITY_MAX, VIBEX_WEBSITE_MAX, type VibexPersonDto, type VibexProfileDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
@@ -274,8 +275,9 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
               <RiLink className="size-[18px] shrink-0" /> <span className="truncate">{profile.website.replace(/^https?:\/\//i, "")}</span>
             </a>
           )}
+          {profile.business&&<BusinessCard value={profile.business}/>}
           {profile.bio && (
-            <p className="mt-2.5 line-clamp-5 whitespace-pre-wrap break-words text-[14.5px] text-text" data-selectable data-testid="profile-bio">
+            <p className="mt-2.5 whitespace-pre-wrap break-words text-[14.5px] text-text" data-selectable data-testid="profile-bio">
               {profile.bio}
             </p>
           )}
@@ -508,29 +510,7 @@ function ProfileTabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   );
 }
 
-/** "What's new?" on my profile (reference): small avatar, the field, add picture, round "+". */
-function ProfileComposer() {
-  const t = useT();
-  const me = useVibexSelf()!;
-  const compose = useVibex((s) => s.compose);
-  return (
-    <div className="flex items-center gap-2.5 rounded-[22px] border border-border/60 bg-surface p-2.5 shadow-tile" data-testid="profile-composer">
-      <span className="shrink-0 rounded-full p-[3px] shadow-[0_0_0_1px_rgba(108,92,255,0.1),0_6px_16px_-8px_rgba(80,60,200,0.55)]">
-        <Avatar name={`${me.firstName} ${me.lastName}`} userId={me.id} version={me.avatarVersion} size={38} />
-      </span>
-      <button type="button" onClick={() => compose(true)} className="flex h-12 min-w-0 flex-1 items-center rounded-[16px] bg-surface-secondary px-4 text-left text-[15px] text-text-tertiary transition hover:bg-surface-hover" data-testid="composer-prompt">
-        <span className="truncate">{t("vibex.composer.placeholder")}</span>
-      </button>
-      <button type="button" onClick={() => compose(true)} aria-label={t("vibex.composer.addPhoto")} title={t("vibex.composer.addPhoto")} className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-secondary transition hover:bg-surface-hover" data-testid="profile-composer-image">
-        <RiImageAddLine className="size-6" />
-      </button>
-      <span className="h-7 w-px shrink-0 bg-border" aria-hidden />
-      <button type="button" onClick={() => compose(true)} aria-label={t("vibex.newPost")} title={t("vibex.newPost")} className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-secondary transition hover:bg-surface-hover" data-testid="profile-composer-new">
-        <RiAddCircleLine className="size-7" />
-      </button>
-    </div>
-  );
-}
+
 
 function FollowSheet({ userId, which, onClose }: { userId: string; which: "followers" | "following" | null; onClose: () => void }) {
   const t = useT();
@@ -578,6 +558,10 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
   const t = useT();
   const update = useUpdateProfile();
   const { person } = profile;
+  const pro=useVibexMe().data?.person.premium
+  const maxBio=pro?360:VIBEX_BIO_MAX
+  const fitBio=(raw:string)=>raw.replace(/\r\n?|[\u2028\u2029]/g,"\n").split("\n").slice(0,pro?10:5).join("\n").slice(0,maxBio).replace(/[\uD800-\uDBFF]$/,"")
+  const [business,changeBusiness]=useState(profile.business||{})
   const [form, setForm] = useState(()=>({ firstName: person.firstName, lastName: person.lastName, bio: fitBio(profile.bio), website: profile.website, city: profile.city }));
   const [avatar, setAvatar] = useState<{ blob: Blob; url: string } | null>(null);
   const [cover, setCover] = useState<{ blob: Blob; url: string } | null>(null);
@@ -590,6 +574,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
 
   useEffect(() => {
     if (!open) return;
+    changeBusiness(profile.business||{})
     setForm({ firstName: person.firstName, lastName: person.lastName, bio: fitBio(profile.bio), website: profile.website, city: profile.city });
     setAvatar(null);
     setCover(null);
@@ -624,7 +609,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
       await update.mutateAsync({
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
-        bio: form.bio,
+        bio: form.bio,...(pro?{business}:{}),
         website: form.website.trim(),
         city: form.city,
       });
@@ -663,7 +648,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
                 </button>
               </header>
               <div className="scroll-area min-h-0 flex-1">
-                <div className="relative h-32 bg-primary" style={cover || coverUrl ? undefined : { background: "linear-gradient(135deg, #7524f5, #5f1de0)" }}>
+                <div className="relative h-32 bg-primary" style={cover || coverUrl ? undefined : { background: COVER }}>
                   {(cover?.url ?? coverUrl) && <img src={cover?.url ?? coverUrl} alt="" className="size-full object-cover" draggable={false} />}
                   <button
                     type="button"
@@ -706,7 +691,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
                     <span className="flex justify-between text-[13px] font-medium">
                       {t("vibex.profile.bio")}
                       <span className="font-normal text-text-tertiary">
-                        До 5 строк · {form.bio.length}/{VIBEX_BIO_MAX}
+                        До {pro?10:5} строк · {form.bio.length}/{maxBio}
                       </span>
                     </span>
                     <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: fitBio(e.target.value) })} rows={3} className={cx(field, "h-auto resize-none py-2.5")} data-testid="pe-bio" />
@@ -719,6 +704,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
                     <span className="text-[13px] font-medium">{t("vibex.profile.city")}</span>
                     <input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} maxLength={VIBEX_CITY_MAX} className={field} data-testid="pe-city" />
                   </label>
+                  {pro&&<BusinessEditor value={business} onChange={changeBusiness}/>}
                   {error && (
                     <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger" role="alert">
                       {error}
@@ -837,7 +823,7 @@ export function PersonPage({ id }: { id: string }) {
         <PhotosTab userId={id} title={title} />
       ) : tab === "posts" ? (
         <>
-          {profile.data?.me && <ProfileComposer />}
+
           <PostList query={posts} empty={<FeedEmpty mine={profile.data?.me} />} />
         </>
       ) : (
@@ -851,21 +837,4 @@ export function PersonPage({ id }: { id: string }) {
 export function MePage() {
   const me = useVibexSelf()!;
   return <PersonPage id={me.id} />;
-}
-// Match the bio column, including soft wraps from long words and pasted text.
-function fitBio(raw:string){
- const probe=document.createElement("div")
- const column=document.querySelector('[data-testid="profile-bio"]')?.clientWidth
- Object.assign(probe.style,{position:"fixed",visibility:"hidden",left:"-9999px",top:"0",width:(column||Math.min(innerWidth-70,480))+"px",fontSize:"14.5px",lineHeight:"20px",whiteSpace:"pre-wrap",overflowWrap:"anywhere"})
- document.body.appendChild(probe)
- const chars=Array.from(raw.slice(0,VIBEX_BIO_MAX).replace(/[\uD800-\uDBFF]$/,"").split(/\r\n?|[\n\u2028\u2029]/).slice(0,5).join("\n"))
- let lo=0,hi=chars.length
- while(lo<hi){
-  const n=Math.ceil((lo+hi)/2)
-  probe.textContent=chars.slice(0,n).join("")+"\u200b"
-  if(probe.offsetHeight<=100)lo=n
-  else hi=n-1
- }
- probe.remove()
- return chars.slice(0,lo).join("")
 }

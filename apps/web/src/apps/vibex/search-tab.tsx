@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { RiImageLine, RiPlayFill, RiSearchLine, RiStackLine } from "@remixicon/react";
+import { RiCloseLine, RiImageLine, RiPlayFill, RiSearchLine, RiStackLine } from "@remixicon/react";
 import type { VibexPersonDto, VibexPostDto, VibexSearchDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { useT } from "@/lib/i18n";
@@ -24,6 +24,9 @@ import { useVibex } from "./store";
 export function SearchScreen() {
   const t = useT();
   const [q, setQ] = useState("");
+  const field=useRef<HTMLInputElement>(null)
+  const [active,focus]=useState(false)
+  const dismiss=()=>{setQ("");setDebounced("");focus(false);field.current?.blur()}
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
     const id = window.setTimeout(() => setDebounced(q.trim()), 220);
@@ -31,7 +34,10 @@ export function SearchScreen() {
   }, [q]);
   return (
     <div className="flex flex-col gap-3" data-testid="search-screen">
-      <VoidexSearchField size="lg" value={q} onChange={setQ} placeholder={t("vibex.search.placeholder")} testId="people-search" />
+      <div className="flex items-center gap-2">
+      <VoidexSearchField className="min-w-0 flex-1" ref={field} onFocus={()=>focus(true)} onBlur={()=>focus(false)} clearable={false} onKeyDown={e=>{if(e.key==="Escape")dismiss()}} size="lg" value={q} onChange={setQ} placeholder={t("vibex.search.placeholder")} testId="people-search" />
+      {(active||q)&&<button className="search-dismiss" aria-label="Закрыть поиск" onPointerDown={e=>e.preventDefault()} onClick={dismiss}><RiCloseLine size={23}/></button>}
+      </div>
       {debounced ? <SearchResults q={debounced} /> : <ExploreGrid />}
     </div>
   );

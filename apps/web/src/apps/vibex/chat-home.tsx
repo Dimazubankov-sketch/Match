@@ -1,8 +1,15 @@
+import {useQuery} from "@tanstack/react-query"
+import {queryClient} from "@/lib/query"
+import {api} from "@/lib/api"
+import {vk} from "./data"
+import {countMembers} from "./groups"
+import {useWallpaper} from "./appearance"
+import {BotRow} from "./match-bot"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
-  RiCheckLine,
+  RiCheckLine, RiCloseLine,
   RiDeleteBinLine,
   RiEyeLine,
   RiSettings4Line,
@@ -105,52 +112,58 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
     return !el || el.scrollHeight - el.clientHeight - (parseFloat(getComputedStyle(el).paddingBottom) || 0) < 8;
   };
 
-  // Pull-down at the top of the list (touch and mouse); a wheel up at the top does the same on PC.
-  const pull = useRef<{ y: number; id: number } | null>(null);
-  const [pulling, setPulling] = useState(0);
-  const onDown = (e: React.PointerEvent) => {
-    if ((scroller.current?.scrollTop ?? 0) > 2 || e.button !== 0) return;
-    pull.current = { y: e.clientY, id: e.pointerId };
-  };
-  const onMove = (e: React.PointerEvent) => {
-    const p = pull.current;
-    if (!p || p.id !== e.pointerId) return;
-    const dy = e.clientY - p.y;
-    if (dy < 0) {
-      setPulling(0);
-      if (dy > -24) return;
-      pull.current = null;
-      // Step 2.10: pushing up folds what is open (when the list itself has nowhere to scroll).
-      if (level > 1 && !query && !focused && cantScroll()) {
-        setLevel((l) => Math.max(1, l - 1));
-        swallowClick();
+  // Keep the gesture in one coordinate system, including short non-scrolling lists.
+  const [dragHeight,drag]=useState<number|null>(null)
+  const stops=[0,54,150]
+  const extent=dragHeight??stops[shown]
+  const revealSearch=Math.min(54,extent)
+  const revealStories=Math.max(0,extent-54)
+  useEffect(()=>{
+    const el=scroller.current
+    if(!el||editing||focused||query)return
+    let start:{x:number;y:number;t:number}|null=null,dy=0,engaged=false
+    const cancel=()=>{start=null;dy=0;engaged=false;drag(null)}
+    const down=(e:TouchEvent)=>{
+      cancel()
+      if(e.touches.length!==1||el.scrollTop>1||(e.target as HTMLElement).closest('input,textarea,[data-gesture-owner]'))return
+      start={x:e.touches[0].clientX,y:e.touches[0].clientY,t:performance.now()}
+    }
+    const move=(e:TouchEvent)=>{
+      if(!start||e.touches.length!==1)return cancel()
+      const t=e.touches[0],dx=t.clientX-start.x
+      dy=t.clientY-start.y
+      if(!engaged){
+       if(Math.max(Math.abs(dx),Math.abs(dy))<5)return
+       if(Math.abs(dx)>.82*Math.abs(dy)||dy<0&&level===1||!e.cancelable)return cancel()
+       engaged=true
       }
-      return;
+      if(e.cancelable)e.preventDefault()
+      const h=stops[level]+dy*.87
+      drag(Math.max(54,h>150?150+Math.min(18,(h-150)*.15):h))
     }
-    // A pull is not a tap: a press that began on the search field and turned into a pull does not search.
-    if (dy > 10) {
-      const a = document.activeElement as HTMLElement | null;
-      if (a?.closest?.('[data-testid="chats-pane"]') && a.matches("input")) a.blur();
+    const end=()=>{
+      if(start&&engaged){
+       const velocity=dy/Math.max(1,performance.now()-start.t)
+       const distance=Math.abs(dy)
+       if(distance>12){
+        const steps=distance>128?2:distance>32||Math.abs(velocity)>.42?1:0
+        quietUntil.current=performance.now()+320
+        setLevel(Math.max(1,Math.min(2,level+Math.sign(dy)*steps)))
+        swallowClick()
+       }
+      }
+      cancel()
     }
-    setPulling(Math.min(140, dy));
-  };
-  const onUp = () => {
-    if (pull.current) {
-      // Step 2.10: a long pull opens everything; a short one goes one level further (search, then the stories).
-      if (pulling >= PULL_STORIES) setLevel(2);
-      else if (pulling >= PULL_SEARCH) setLevel((l) => Math.min(2, l + 1));
-      // A pull is not a tap: the row under the finger must not open.
-      if (pulling > 10) swallowClick();
-    }
-    pull.current = null;
-    setPulling(0);
-  };
-  const onScroll = () => {
-    if (performance.now() < quietUntil.current) return;
-    const top = scroller.current?.scrollTop ?? 0;
-    if (top > 24 && level === 2) setLevel(1);
-  };
-
+    el.addEventListener('touchstart',down,{passive:true})
+    el.addEventListener('touchmove',move,{passive:false})
+    el.addEventListener('touchend',end)
+    el.addEventListener('touchcancel',cancel)
+    return ()=>{el.removeEventListener('touchstart',down);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',end);el.removeEventListener('touchcancel',cancel);cancel()}
+  },[level,editing,focused,query])
+  const onScroll=()=>{
+    if(dragHeight===null&&!query&&!focused&&performance.now()>quietUntil.current&&(scroller.current?.scrollTop||0)>48&&level===2)setLevel(1)
+  }
+  const spring=reduced||dragHeight!==null?{duration:0}:{type:"spring" as const,stiffness:405,damping:36}
   const push = useVibex((s) => s.push);
   const openChat = useVibex((s) => s.openChat);
   const actions = {
@@ -167,9 +180,9 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
 
   // Update 3 · H1 (SR4949): searching on a phone: the header folds away, the field rises to the top and
   // «Отмена» slides in beside it; the list below keeps its place. Cancel (or Esc) brings everything back.
-  const searching = !pc && focused;
+  const searching = !pc && (focused || !!query);
   // Update 5 · 4: the small stack beside «Чаты» folds away while the full stories row is open under the title.
-  const stack = <StackedStories groups={groups} onClick={() => setLevel(2)} folded={shown >= 2 && !searching} />;
+  const stack = <StackedStories groups={groups} onClick={() => {scroller.current?.scrollTo({top:0});setLevel(2)}} folded={revealStories > 36 && !searching} />;
   // What was open when the search was tapped comes back on «Отмена» (the layout settling meanwhile is not a scroll).
   const levelAtFocus = useRef(0);
   const quietUntil = useRef(0);
@@ -194,10 +207,6 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
       <div
         ref={scroller}
         className="vx-chat-list vx-tab-scroll scroll-area relative min-h-0 flex-1 overscroll-y-contain"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
         onScroll={onScroll}
         onWheel={(e) => {
           // One level per wheel gesture (a wheel sends a stream of events).
@@ -213,29 +222,18 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
         }}
         data-testid="chats-scroll"
       >
-        {/* The pull itself: a soft gap that follows the finger before the parts open. */}
-        <div style={{ height: pulling * 0.5, transition: pulling ? "none" : "height 200ms ease" }} aria-hidden />
         <AnimatePresence initial={false}>
-          {shown >= 2 && !searching && (
-            <motion.div
-              key="stories"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={reduced ? { duration: 0 } : { duration: 0.3, ease: EASE }}
-              className="overflow-hidden"
-              data-testid="stories-header"
-            >
+          {revealStories>0 && !searching && (
+            <motion.div key="stories" initial={{height:0,opacity:0}} animate={{height:revealStories,opacity:Math.min(1,revealStories/68)}} exit={{height:0,opacity:0}} transition={spring} className="overflow-hidden" data-testid="stories-header">
               <StoriesStrip groups={groups} onOpen={setViewing} onCreate={() => setCreating(true)} />
             </motion.div>
           )}
-          {shown >= 1 && (
+          {revealSearch>0 && (
             <motion.div
               key="search"
               initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={reduced ? { duration: 0 } : { duration: 0.26, ease: EASE }}
+              animate={{height:searching?60:revealSearch,opacity:Math.min(1,revealSearch/40)}}
+              exit={{height:0,opacity:0}} transition={spring}
               className="overflow-hidden"
             >
               <div className={cx("flex items-center gap-2 px-3 pb-2 transition-[padding] duration-300", searching ? "pt-2.5" : "pt-1.5")}>
@@ -250,10 +248,10 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
                   onBlur={() => setFocused(false)}
                   onKeyDown={(e) => e.key === "Escape" && cancelSearch()}
                 >
-                  <VoidexSearchField value={query} onChange={setQuery} placeholder={t("vibex.chats.search")} appearance="soft" testId="chat-search" />
+                  <VoidexSearchField clearable={false} value={query} onChange={setQuery} placeholder={t("vibex.chats.search")} appearance="soft" testId="chat-search" />
                 </motion.div>
                 <AnimatePresence initial={false} mode="popLayout">
-                  {searching ? (
+                  {(focused || !!query) ? (
                     <motion.button
                       key="cancel"
                       type="button"
@@ -262,12 +260,12 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
                       exit={{ opacity: 0, x: 16 }}
                       transition={{ duration: 0.22, ease: EASE }}
                       // Keeps the field focused until the tap lands (a blur first would hide the button).
-                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerDown={(e) => e.preventDefault()}
                       onClick={cancelSearch}
-                      className="shrink-0 px-1 text-[15px] font-medium text-primary"
+                      className="search-dismiss" aria-label="Закрыть поиск"
                       data-testid="chat-search-cancel"
                     >
-                      {t("common.cancel")}
+                      <RiCloseLine size={23}/>
                     </motion.button>
                   ) : (
                     <motion.div key="filter" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.18 }}>
@@ -282,7 +280,8 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
         {!editing&&tabs&&<div className="mx-3 my-2 grid grid-cols-3 gap-1" role="tablist" aria-label="Разделы чатов">
          {[["direct","Чаты"],["group","Беседы"],["bot","Боты"]].map(([id,label])=><button key={id} role="tab" aria-selected={section===id} onClick={()=>choose(id!)} className={"rounded-full py-2 text-sm font-medium transition-colors "+(section===id?"bg-surface-secondary text-text":"text-text-secondary")}>{label}</button>)}
         </div>}
-        {query.trim() && !editing ? <ChatSearchResults category={category} query={query} onDone={() => setQuery("")} /> : <ChatList category={editing?"all":category} actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
+        {!editing&&!tabs&&query.trim()&&"match".includes(query.trim().toLowerCase())&&<BotRow/>}
+        {query.trim() && !editing ? category==="bot"?("match".includes(query.trim().toLowerCase())?<BotRow/>:<p className="p-4 text-center text-text-secondary">Ничего не найдено</p>):<ChatSearchResults category={category} query={query} onDone={() => setQuery("")} /> : <ChatList category={editing?"all":category} actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
         <div className="h-24" aria-hidden />
       </div>
 
@@ -330,6 +329,7 @@ function EditBar({ open, selected, onDone }: { open: boolean; selected: Set<stri
   const reduced = useReducedMotion();
   const chats = useChats().data ?? [];
   const setPins = useSetPins();
+  const pinLimit=useVibexMe().data?.person.premium?10:5
   const del = useDeleteChat();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -339,6 +339,7 @@ function EditBar({ open, selected, onDone }: { open: boolean; selected: Set<stri
   const allPinned = chosen.length > 0 && chosen.every((id) => pinnedIds.includes(id));
   const pin = () => {
     const next = allPinned ? pinnedIds.filter((id) => !selected.has(id)) : [...chosen.filter((id) => !pinnedIds.includes(id)), ...pinnedIds];
+    if(next.length>pinLimit)return toast({title:"Можно закрепить до "+pinLimit+" чатов и бесед"})
     setPins.mutate(next, { onError: (e) => toast({ title: errorMessage(t, e), tone: "danger" }) });
     onDone();
   };
@@ -493,6 +494,16 @@ function ChatSearchResults({ query, onDone,category }: { category:string;query: 
   const openChat = useVibex((s) => s.openChat);
   const q = query.trim();
   const found = useChatSearch(q);
+  const groups=useQuery({queryKey:["vibex","discover",q],queryFn:()=>api.get<{id:string;title:string;count:number}[]>("/api/vibex/groups/discover?q="+encodeURIComponent(q)),staleTime:0})
+  async function join(id:string){
+    try{
+      const chat=await api.post<VibexChatDto>("/api/vibex/groups/join",{id})
+      if("pending" in chat)return toast({title:"Заявка на вступление отправлена"})
+      queryClient.setQueryData(vk.chat(id),chat)
+      void queryClient.invalidateQueries({queryKey:vk.chats})
+      open(id)
+    }catch{toast({title:"Беседа недоступна",tone:"danger"})}
+  }
   const people = usePeople(q.replace(/^@/, ""));
   const chats = useChats().data ?? [];
   // Instant local matches while the server answers.
@@ -515,9 +526,12 @@ function ChatSearchResults({ query, onDone,category }: { category:string;query: 
     }
   };
   const label = (k: MessageKey) => <div className="px-3 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-text-tertiary">{t(k)}</div>;
-  const nothing = !chatHits.length && !newPeople.length && !messages.length && !found.isFetching && !people.isFetching;
+  const nothing = (category==="direct"||!groups.data?.length) && !groups.isPending && !chatHits.length && !newPeople.length && !messages.length && !found.isFetching && !people.isFetching;
   return (
     <div className="flex flex-col px-1.5" data-testid="chat-search-results">
+      {category!=="direct"&&groups.data?.map(g=><button key={g.id} className="flex items-center gap-3 rounded-2xl bg-surface-secondary px-4 py-3 text-left" onClick={()=>join(g.id)}>
+        <span className="min-w-0 flex-1 truncate font-semibold">{g.title}<small className="block text-text-secondary">Открытая беседа · {countMembers(g.count)}</small></span><span className="text-primary">Вступить</span>
+      </button>)}
       {chatHits.length > 0 && (
         <section data-testid="chat-search-chats">
           {label("vibex.chats.found")}
@@ -587,6 +601,7 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
   const mute = useMuteChat();
   const del = useDeleteChat();
   const setPins = useSetPins();
+  const pinLimit=useVibexMe().data?.person.premium?10:5
   const pinnedIds = (useChats().data ?? []).filter((c) => c.pinnedPosition !== null).sort((a, b) => a.pinnedPosition! - b.pinnedPosition!).map((c) => c.id);
   const [deleting, setDeleting] = useState(false);
   const pinned = chat.pinnedPosition !== null;
@@ -625,6 +640,7 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
         pinned ? <RiUnpinLine className="size-5" /> : <RiPushpinLine className="size-5" />,
         t(pinned ? "vibex.chats.unpin" : "vibex.chats.pin"),
         () => {
+          if(!pinned&&pinnedIds.length>=pinLimit)return toast({title:"Можно закрепить до "+pinLimit+" чатов и бесед"})
           setPins.mutate(pinned ? pinnedIds.filter((id) => id !== chat.id) : [chat.id, ...pinnedIds]);
           onDone();
         },
@@ -687,7 +703,7 @@ function ChatContextMenu({ menu, onClose, onPreview }: { menu: { chat: VibexChat
  * a message or a control closes the preview and opens the real chat; players,
  * holds and seeks never start here.
  */
-function PreviewScroller({ children, onOpen }: { children: ReactNode; onOpen: () => void }) {
+function PreviewScroller({ children, onOpen,onClose }: {onClose:()=>void; children: ReactNode; onOpen: () => void }) {
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
   return (
     <div
@@ -706,7 +722,7 @@ function PreviewScroller({ children, onOpen }: { children: ReactNode; onOpen: ()
         down.current = null;
         if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
         const hit = (e.target as HTMLElement).closest('[data-testid="message"], button, a, [role="button"], video, audio, img, [data-gesture-owner]');
-        if (hit) onOpen();
+        if (hit) onOpen();else onClose();
       }}
       data-testid="chat-preview-messages"
     >
@@ -727,20 +743,14 @@ function ChatPreview({ chat, onClose }: { chat: VibexChatDto | null; onClose: ()
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [chat, onClose]);
-  const card = live && (
-    <>
-      <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2.5">
-        <ChatAvatar chat={live} size={36} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{chatTitle(live)}</span>
-          <span className="block truncate text-[12.5px] text-text-tertiary">{live.group ? t("vibex.group.members", { n: live.group.members.length }) : live.peer?.address}</span>
-        </span>
-      </div>
-      <PreviewScroller onOpen={() => (onClose(), openChat(live.id))}>
-        <ChatPreviewMessages chat={live} />
-      </PreviewScroller>
-    </>
-  );
+  const wallpaper=useWallpaper((live||{id:""}) as any)
+  const card=live&&<div {...wallpaper} className="preview-content">
+    <button className="preview-title" onClick={()=>{onClose();openChat(live.id)}}>{chatTitle(live)}<small>{live.peer?.address}</small></button>
+    {(live as any).privacy?<button className="m-auto" onClick={onClose}>Защищённый чат</button>:
+    <PreviewScroller onClose={onClose} onOpen={()=>{onClose();openChat(live.id)}}>
+      <ChatPreviewMessages chat={live}/>
+    </PreviewScroller>}
+  </div>
   return createPortal(
     <AnimatePresence>
       {live && me && (
@@ -753,7 +763,7 @@ function ChatPreview({ chat, onClose }: { chat: VibexChatDto | null; onClose: ()
           role="dialog"
           aria-modal="true"
           aria-label={t("vibex.chats.previewOf", { name: chatTitle(live) })}
-          data-testid="chat-preview"
+          data-gesture-owner="preview" data-testid="chat-preview"
           data-chat-id={live.id}
         >
           <button type="button" className="absolute inset-0 bg-black/30 backdrop-blur-[8px]" aria-label={t("common.close")} onClick={onClose} data-testid="chat-preview-backdrop" />
@@ -773,14 +783,14 @@ function ChatPreview({ chat, onClose }: { chat: VibexChatDto | null; onClose: ()
           ) : (
             // Update 5 · 5 (IMG_8030): a compact floating card — the chat's last messages, not a whole screen —
             // with the menu under it at the right. The card gives up height first, so both always stay on screen.
-            <div className="relative flex max-h-full w-full max-w-[420px] flex-col items-stretch gap-2.5" data-testid="chat-preview-stack">
+            <div className="relative flex max-h-full w-full max-w-[420px] flex-col items-stretch gap-2.5" onClick={e=>{if(e.target===e.currentTarget)onClose()}} data-testid="chat-preview-stack">
               <motion.div
-                className="flex h-[min(44dvh,380px)] min-h-[150px] shrink flex-col overflow-hidden rounded-[24px] bg-surface shadow-window"
+                className="flex h-[min(61dvh,640px)] min-h-[150px] shrink flex-col overflow-hidden rounded-[24px] bg-surface shadow-window"
                 style={{ transformOrigin: "50% 100%" }}
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
+                initial={{ scale: 0.78, y:30, opacity: 0 }}
+                animate={{ scale: 1, y:0, opacity: 1 }}
                 exit={{ scale: 0.94, opacity: 0, transition: { duration: 0.14 } }}
-                transition={{ duration: 0.22, ease: EASE }}
+                transition={{type:"spring",stiffness:360,damping:27}}
                 data-testid="chat-preview-card"
               >
                 {card}

@@ -1,7 +1,6 @@
+import {avatarKey} from "@/brand/brand"
 import { useInfiniteQuery, useMutation, useQuery, type InfiniteData } from "@tanstack/react-query";
 import {
-  VIBEX_FILE_MAX_BYTES,
-  VIBEX_MEDIA_MAX_BYTES,
   VIBEX_POST_IMAGE_TYPES,
   VIBEX_POST_VIDEO_TYPES,
   ErrorCode,
@@ -108,7 +107,13 @@ export function useUpdateSettings() {
       return { prev };
     },
     onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(vk.me, ctx.prev),
-    onSuccess: (settings) => queryClient.setQueryData<VibexMeDto>(vk.me, (m) => m && { ...m, settings }),
+    onSuccess: (settings,patch) => {
+      queryClient.setQueryData<VibexMeDto>(vk.me, (m) => m && { ...m, settings });
+      if(patch.privacy?.blocked){
+        void queryClient.invalidateQueries({queryKey:["vibex","chat"]});
+        void queryClient.invalidateQueries({queryKey:vk.chats});
+      }
+    },
   });
 }
 
@@ -116,7 +121,7 @@ export function useUpdateSettings() {
 
 export function useUpdateProfile() {
   return useMutation({
-    mutationFn: (v: { firstName?: string; lastName?: string; bio?: string; website?: string; city?: string }) => api.patch<VibexProfileDto>("/api/vibex/profile", v),
+    mutationFn: (v: { firstName?: string; lastName?: string; bio?: string; website?: string; business?:import("@voidex/shared").Business; city?: string }) => api.patch<VibexProfileDto>("/api/vibex/profile", v),
     onSuccess: (p) => {
       queryClient.setQueryData(vk.profile(p.person.id), p);
       void queryClient.invalidateQueries({ queryKey: vk.me });
@@ -129,6 +134,11 @@ export function useUpdateProfile() {
 /** The profile's own photo (not the VOIDEX account's); the editor uploads the cropped picture. */
 export async function uploadAvatar(blob: Blob) {
   const p = await api.put<VibexProfileDto>("/api/vibex/profile/avatar", blob, { headers: { "Content-Type": "application/octet-stream" } });
+  const key=avatarKey(p.person.id)
+  await queryClient.cancelQueries({queryKey:key})
+  queryClient.setQueryData(key,{blob,version:p.person.avatarVersion})
+  queryClient.setQueryData<any>(PROFILES_KEY,(list:any[])=>list?.map(item=>item.profileId===p.person.id?{...item,avatarVersion:p.person.avatarVersion}:item))
+  void queryClient.invalidateQueries({queryKey:vk.me})
   queryClient.setQueryData(vk.profile(p.person.id), p);
   void queryClient.invalidateQueries({ queryKey: PROFILES_KEY });
   return p;
@@ -226,6 +236,7 @@ export function useChat(id: string | null) {
   return useQuery({
     queryKey: vk.chat(id ?? ""),
     enabled: !!id,
+    refetchInterval: 1700,
     queryFn: () => api.get<VibexChatDto>(`/api/vibex/chats/${id}`),
     // Prefill from the list so the header shows instantly.
     initialData: () => queryClient.getQueryData<VibexChatDto[]>(vk.chats)?.find((c) => c.id === id),
@@ -253,7 +264,7 @@ type MessagesData = InfiniteData<VibexPage<VibexMessageDto>>;
 
 export function useSendMessage(chatId: string) {
   return useMutation({
-    mutationFn: (v: { poll?:import("@voidex/shared").PollDraft; text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
+    mutationFn: (v: { tasks?:string[]; poll?:import("@voidex/shared").PollDraft; text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
       api.post<VibexMessageDto>(`/api/vibex/chats/${chatId}/messages`, v),
     onSuccess: (msg) => {
       // Show it right away; the server event then refreshes every device.
@@ -297,6 +308,7 @@ export function markRead(chatId: string) {
 
 export function useSetPins() {
   return useMutation({
+    scope:{id:"chat-pins"},
     mutationFn: (conversationIds: string[]) => api.put<VibexChatDto[]>("/api/vibex/chats/pins", { conversationIds }),
     onMutate: async (ids) => {
       await queryClient.cancelQueries({ queryKey: vk.chats });
@@ -305,7 +317,7 @@ export function useSetPins() {
       return { prev };
     },
     onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(vk.chats, ctx.prev),
-    onSuccess: (list) => queryClient.setQueryData(vk.chats, list),
+    onSuccess: (list) => {if(Array.isArray(list))queryClient.setQueryData(vk.chats, list)},
   });
 }
 
@@ -314,7 +326,7 @@ export function applyPins(list: VibexChatDto[], pinnedIds: string[]): VibexChatD
   const pos = new Map(pinnedIds.map((id, i) => [id, i]));
   return list
     .map((c) => ({ ...c, pinnedPosition: pos.get(c.id) ?? null }))
-    .filter((c) => c.lastMessage || c.pinnedPosition !== null)
+
     .sort((a, b) => {
       if (a.pinnedPosition !== null || b.pinnedPosition !== null) {
         if (a.pinnedPosition === null) return 1;
@@ -327,8 +339,9 @@ export function applyPins(list: VibexChatDto[], pinnedIds: string[]): VibexChatD
 
 // ----------------------------------------------------------------- files
 
+export const uploadLimit=()=> (queryClient.getQueryData<VibexMeDto>(vk.me)?.person.premium?4:1)*1024**3
 export const filesApi = {
-  upload: (file: File, purpose: VibexUploadPurpose) =>
+  upload: (file: File, purpose: VibexUploadPurpose) => file.size>partSize?uploadWithProgress(file,purpose):
     api.post<VibexFileDto>(`/api/vibex/files${qs({ purpose })}`, file, {
       headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
     }),
@@ -350,13 +363,34 @@ export class UploadCancelled extends Error {
  * deleted if it was stored); a late answer is discarded too. (Files never
  * sent in a message are also swept by the server after a while.)
  */
-export async function uploadWithProgress(file: File, purpose: VibexUploadPurpose, opts: { signal?: AbortSignal; onProgress?: (p: number) => void } = {}): Promise<VibexFileDto> {
+const partSize=16*1024**2
+export async function uploadWithProgress(file: File,purpose:VibexUploadPurpose,opts:{signal?:AbortSignal;onProgress?:(n:number)=>void}={}):Promise<VibexFileDto>{
+ if(file.size>uploadLimit())throw Error("Превышен размер файла")
+ const key=crypto.randomUUID().replace(/-/g,"")
+ if(file.size<=partSize)return sendPart(file,purpose,key,"",opts)
+ const headers=vibexSessionHeader()
+ try{
+  for(let offset=0;offset<file.size;offset+=partSize){
+   const piece=new File([file.slice(offset,offset+partSize)],file.name,{type:file.type})
+   const suffix="&part="+(offset/partSize)+"&total="+file.size+"&upload="+key
+   if(JSON.stringify(headers)!==JSON.stringify(vibexSessionHeader()))throw new UploadCancelled()
+   const result=await sendPart(piece,purpose,key,suffix,{signal:opts.signal,onProgress:p=>opts.onProgress?.((offset+piece.size*p)/file.size)})
+   if(offset+piece.size===file.size)return result
+  }
+  throw Error("Загрузка не завершена")
+ }catch(e){
+  void api.delete("/api/vibex/files/uploads/"+key,{headers}).catch(()=>undefined)
+  throw e
+ }
+}
+async function sendPart(file: File, purpose: VibexUploadPurpose,key:string,suffix:string, opts: { signal?: AbortSignal; onProgress?: (p: number) => void } = {}): Promise<VibexFileDto> {
   if (opts.signal?.aborted) throw new UploadCancelled();
   const token = await accessToken();
+  if(opts.signal?.aborted)throw new UploadCancelled();
   return new Promise<VibexFileDto>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     // The upload's own key: a cancel reaches the server however far the upload got.
-    const key = crypto.randomUUID().replace(/-/g, "");
+
     let cancelled = false;
     const onAbort = () => {
       cancelled = true;
@@ -366,7 +400,7 @@ export async function uploadWithProgress(file: File, purpose: VibexUploadPurpose
     };
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     const done = () => opts.signal?.removeEventListener("abort", onAbort);
-    xhr.open("POST", `/api/vibex/files${qs({ purpose })}`);
+    xhr.open("POST", "/api/vibex/files"+qs({purpose})+suffix);
     xhr.setRequestHeader("X-Voidex-Client", "web");
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     for (const [k, v] of Object.entries(vibexSessionHeader())) xhr.setRequestHeader(k, v);
@@ -411,11 +445,12 @@ export async function uploadWithProgress(file: File, purpose: VibexUploadPurpose
 
 /** Client-side check (the server re-validates everything). Returns an error code or null. */
 export function checkVibexFile(file: File, purpose: "message" | "post" | "postfile" | "story"): "attachment_type_not_allowed" | "attachment_too_large" | null {
+
   if (purpose === "story") purpose = "post";
   if (purpose === "postfile") purpose = "message";
   const mime = attachmentMimeType(file.name);
   if (!mime || (purpose === "post" && !VIBEX_POST_IMAGE_TYPES.includes(mime) && !VIBEX_POST_VIDEO_TYPES.includes(mime))) return "attachment_type_not_allowed";
-  if (file.size > (purpose === "post" ? VIBEX_MEDIA_MAX_BYTES : VIBEX_FILE_MAX_BYTES)) return "attachment_too_large";
+  if (file.size > uploadLimit()) return "attachment_too_large";
   return null;
 }
 
@@ -448,7 +483,6 @@ function postPages(key: readonly unknown[], url: (cursor: string | null) => stri
     queryKey: key,
     enabled,
     initialPageParam: null as string | null,
-    refetchInterval: 15000,
     queryFn: ({ pageParam }: { pageParam: string | null }) => api.get<VibexPage<VibexPostDto>>(url(pageParam)),
     getNextPageParam: (last: VibexPage<VibexPostDto>) => last.next,
     // Other people's changes (deleted posts, new reposts) don't arrive as events: refresh on every visit.
@@ -499,16 +533,22 @@ function patchPost(updated: VibexPostDto) {
   }
   queryClient.setQueriesData<PostsData>({ queryKey: vk.feed }, (d) => d && { ...d, pages: d.pages.map((pg) => ({ ...pg, items: pg.items.map(fix) })) });
   queryClient.setQueryData<VibexPostDto>(vk.post(updated.id), (p) => p && fix(p));
+  for(const kind of ["liked","bookmarks"] as const){
+    queryClient.setQueryData<InfiniteData<VibexPage<VibexHistoryItemDto>>>(vk.history(kind),d=>d&&({...d,pages:d.pages.map(pg=>({...pg,items:pg.items.map(item=>({...item,post:item.post?fix(item.post):item.post})).filter(item=>item.post?.id!==updated.id||(kind==="liked"?updated.liked:updated.bookmarked))}))}))
+  }
 }
 
 export function usePostAction() {
   return useMutation({
+    scope:{id:"post-actions"},
+    mutationKey:["post-actions"],
     mutationFn: async (v: { post: VibexPostDto; action: "like" | "unlike" | "bookmark" | "unbookmark" }) => {
       const id = v.post.repostOf?.id ?? v.post.id;
       const path = v.action.endsWith("like") ? "like" : "bookmark";
       return v.action.startsWith("un") ? api.delete<VibexPostDto>(`/api/vibex/posts/${id}/${path}`) : api.post<VibexPostDto>(`/api/vibex/posts/${id}/${path}`);
     },
     onMutate: ({ post, action }) => {
+      for(const queryKey of [vk.feed,vk.posts,vk.post(post.id),["vibex","history"]])void queryClient.cancelQueries({queryKey})
       const orig = post.kind === "repost" ? post.repostOf : post;
       if (!orig) return;
       const next = { ...orig };
@@ -518,9 +558,13 @@ export function usePostAction() {
       if (action === "unbookmark") next.bookmarked = false;
       patchPost(next);
     },
-    onSuccess: (p) => patchPost(p),
-    onSettled: (_d, _e, v) => {
-      void queryClient.invalidateQueries({ queryKey: vk.history(v.action.endsWith("like") ? "liked" : "bookmarks") });
+    onSuccess: (p) => {
+      if(queryClient.isMutating({mutationKey:["post-actions"]})===1)patchPost(p)
+    },
+    onError:()=>{for(const queryKey of [vk.feed,vk.posts,["vibex","post"]])void queryClient.invalidateQueries({queryKey})},
+    onSettled: () => {
+      if(queryClient.isMutating({mutationKey:["post-actions"]})===1)
+        void queryClient.invalidateQueries({queryKey:["vibex","history"]});
     },
   });
 }
@@ -601,11 +645,9 @@ export function useDeleteComment(postId: string) {
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/vibex/comments/${id}`),
     onSuccess: (_r, id) => {
-      // A removed top-level comment takes its replies with it.
-      queryClient.setQueryData<VibexCommentDto[]>(vk.comments(postId), (list) => {
-        const gone = list?.find((c) => c.id === id);
-        return list?.filter((c) => c.id !== id && c.rootId !== id).map((c) => (gone?.rootId && c.id === gone.rootId ? { ...c, replies: Math.max(0, c.replies - 1) } : c));
-      });
+      queryClient.setQueryData<VibexCommentDto[]>(vk.comments(postId), list =>
+        list?.filter(c => c.id !== id).map(c => ({...c, rootId:c.rootId===id?null:c.rootId, replyTo:c.replyTo?.commentId===id?null:c.replyTo})));
+      void queryClient.invalidateQueries({queryKey:vk.comments(postId)});
       void queryClient.invalidateQueries({ queryKey: ["vibex", "post", postId] });
       bumpComments(postId, -1);
     },
@@ -637,7 +679,7 @@ export function postLink(id: string) {
 
 /** The stories header of «Чаты»: my group first, then people with unseen stories. */
 export function useStories(enabled = true) {
-  return useQuery({ queryKey: vk.stories, enabled, queryFn: () => api.get<VibexStoryGroupDto[]>("/api/vibex/stories"), staleTime: 30_000 });
+  return useQuery({ queryKey: vk.stories, enabled, queryFn: () => api.get<VibexStoryGroupDto[]>("/api/vibex/stories"), staleTime: 30_000,refetchInterval:60_000 });
 }
 
 export function useStoryArchive(enabled: boolean) {
@@ -649,29 +691,35 @@ export function useStoryViewers(id: string | null) {
 }
 
 /** Publishes a story: the photo / video is uploaded (purpose "story"), then posted. */
-export async function publishStory(file: File) {
-  const dto = await filesApi.upload(file, "story");
-  const story = await api.post<VibexStoryDto>("/api/vibex/stories", { fileId: dto.id });
+export async function publishStory(file:File,overlay:File|null,caption:string,progress:(n:number)=>void,labelText="",options:{ad?:boolean;link?:string;hours?:number}={}) {
+  const bytes=[0,0]
+  const send=(f:File,index:number)=>uploadWithProgress(f,"story",{onProgress:p=>{
+    bytes[index]=p*f.size
+    progress((bytes[0]+bytes[1])/(file.size+(overlay?.size||0)))
+  }})
+  const [dto,layer]=await Promise.all([send(file,0),overlay?send(overlay,1):null])
+  const story = await api.post<VibexStoryDto>("/api/vibex/stories", { fileId: dto.id,overlayId:layer?.id,caption,labelText,studio:true,...options });
   void queryClient.invalidateQueries({ queryKey: vk.stories });
   return story;
 }
 
 const viewedStories = new Set<string>();
-/** "Seen" once per story on this device (the server counts once per person anyway). */
+/** "Seen" once per story per account on this device (the server counts once per person anyway). */
 export function markStoryViewed(story: VibexStoryDto) {
-  if (story.seen || viewedStories.has(story.id)) return;
-  viewedStories.add(story.id);
+  const viewKey=queryClient.getQueryData<VibexMeDto>(vk.me)?.person.id+":"+story.id
+  if (story.mine || story.seen || viewedStories.has(viewKey)) return;
+  viewedStories.add(viewKey);
   void api
     .post(`/api/vibex/stories/${story.id}/view`)
     .then(() => {
       queryClient.setQueryData<VibexStoryGroupDto[]>(vk.stories, (groups) =>
         groups?.map((g) => {
           const stories = g.stories.map((x) => (x.id === story.id ? { ...x, seen: true } : x));
-          return { ...g, stories, seen: stories.every((x) => x.seen) };
+          return { ...g, stories, seen: stories.every((x) => x.seen||x.ad&&!x.mine) };
         }),
       );
     })
-    .catch(() => viewedStories.delete(story.id));
+    .catch(() => viewedStories.delete(viewKey));
 }
 
 export async function deleteStory(id: string) {
@@ -740,14 +788,27 @@ export function useMuteChat() {
 }
 
 /** «Удалить у себя» / «Удалить у всех». */
+async function resetConversation(id:string,removed:boolean){
+  const keys=[vk.chat(id),vk.messages(id),["vibex","chat-media",id],["vibex","chat-search-in",id],["vibex","chat-search"]]
+  await Promise.all([...keys,vk.chats].map(queryKey=>queryClient.cancelQueries({queryKey})))
+  queryClient.setQueryData<MessagesData>(vk.messages(id),d=>d&&({...d,pages:[{items:[],next:null}],pageParams:[null]}))
+  queryClient.setQueriesData({queryKey:vk.chat(id)},(chat:any)=>chat&&({...chat,lastMessage:null,pins:[],unread:0}))
+  for(const queryKey of keys.slice(2))queryClient.removeQueries({queryKey})
+  if(removed){
+    queryClient.setQueryData<VibexChatDto[]>(vk.chats,list=>list?.filter(c=>c.id!==id))
+    queryClient.removeQueries({queryKey:vk.chat(id)})
+    queryClient.removeQueries({queryKey:vk.messages(id)})
+  }else{
+    void queryClient.invalidateQueries({queryKey:vk.messages(id)})
+    void queryClient.invalidateQueries({queryKey:vk.chat(id)})
+  }
+  void queryClient.invalidateQueries({queryKey:vk.chats})
+}
+
 export function useDeleteChat() {
   return useMutation({
     mutationFn: (v: { id: string; scope: "me" | "all" }) => api.post(`/api/vibex/chats/${v.id}/delete`, { scope: v.scope }),
-    onSuccess: (_r, v) => {
-      queryClient.setQueryData<VibexChatDto[]>(vk.chats, (list) => list?.filter((c) => c.id !== v.id));
-      queryClient.removeQueries({ queryKey: vk.messages(v.id) });
-      void queryClient.invalidateQueries({ queryKey: vk.chats });
-    },
+    onSuccess: (_r,v)=>resetConversation(v.id,true),
   });
 }
 
@@ -801,6 +862,7 @@ export function useAddPin(chatId: string) {
     mutationFn: (messageId: string) => api.post<VibexChatDto>(`/api/vibex/chats/${chatId}/pins`, { messageId }),
     onSuccess: (chat) => {
       queryClient.setQueryData(vk.chat(chatId), chat);
+      void queryClient.invalidateQueries({queryKey:vk.messages(chatId)});
       void queryClient.invalidateQueries({ queryKey: vk.chats });
     },
   });
@@ -825,13 +887,7 @@ export function useRemovePin(chatId: string) {
 export function useClearChat() {
   return useMutation({
     mutationFn: (v: { id: string; scope: "me" | "all" }) => api.post(`/api/vibex/chats/${v.id}/clear`, { scope: v.scope }),
-    onSuccess: (_r, v) => {
-      queryClient.removeQueries({ queryKey: vk.messages(v.id) });
-      void queryClient.invalidateQueries({ queryKey: vk.messages(v.id) });
-      void queryClient.invalidateQueries({ queryKey: vk.chat(v.id) });
-      void queryClient.invalidateQueries({ queryKey: ["vibex", "chat-media", v.id] });
-      void queryClient.invalidateQueries({ queryKey: vk.chats });
-    },
+    onSuccess: (_r,v)=>resetConversation(v.id,false),
   });
 }
 
@@ -875,7 +931,7 @@ export function usePinMessage(chatId: string) {
 
 export function useActivity(enabled = true) {
   return useInfiniteQuery({
-    queryKey: vk.activity,
+    queryKey: vk.activity, refetchInterval: 8000,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => api.get<VibexActivityPageDto>(`/api/vibex/activity${qs({ before: pageParam })}`),
     getNextPageParam: (last) => last.next,
@@ -883,9 +939,9 @@ export function useActivity(enabled = true) {
   });
 }
 
-/** Unread activity (the tab's badge); kept live by the "vibex.activity" event, never polled. */
+/** Unread activity (the tab's badge); periodically refreshed on the hosted worker. */
 export function useActivityCount() {
-  return useQuery({ queryKey: vk.activityCount, queryFn: () => api.get<{ unread: number }>("/api/vibex/activity/count"), staleTime: Infinity });
+  return useQuery({ queryKey: vk.activityCount, queryFn: () => api.get<{ unread: number }>("/api/vibex/activity/count"), refetchInterval: 8000 });
 }
 
 /** After following someone back from the activity tab: its buttons ("Подписаться" → "Сообщение") refresh. */

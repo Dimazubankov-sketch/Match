@@ -1,3 +1,4 @@
+import { BlockTools, Crop, TablePicker, GridTable, CodeEditor, Code } from "./article-tools"
 import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react"
 import { createPortal } from "react-dom"
 import DOMPurify from "dompurify"
@@ -76,7 +77,9 @@ function excerpt(a: Draft) {
 }
 const ready = (a: Draft) =>
   !!a.title.trim() &&
-  (!!excerpt(a) || a.blocks.some((b) => b.kind === "media" || (b.kind !== "html" && b.text.trim())))
+  (!!excerpt(a) ||
+    a.blocks.some((b) => b.cells?.some((row) => row.some((v) => v.trim()))) ||
+    a.blocks.some((b) => b.kind === "media" || (b.kind !== "html" && b.text.trim())))
 const warn = (title: string) => toast({ title, tone: "danger" })
 const Formula = lazy(() => import("./formula"))
 
@@ -85,6 +88,12 @@ function Surface({ back, children }: { back: () => void; children: React.ReactNo
   useEffect(() => {
     function esc(e: KeyboardEvent) {
       if (e.key !== "Escape") return
+      const dialog = document.querySelector<HTMLElement>(".art-crop, .art-shade")
+      if (dialog) {
+        ;(dialog.querySelector<HTMLElement>('[aria-label="Отмена"],[aria-label="Закрыть"]') || dialog).click()
+        e.stopImmediatePropagation()
+        return
+      }
       e.stopImmediatePropagation()
       if (!document.querySelector('[data-testid="vibex-lightbox"]')) back()
     }
@@ -97,7 +106,14 @@ function Surface({ back, children }: { back: () => void; children: React.ReactNo
       aria-modal="true"
       className="article-surface bg-surface text-text"
       data-gesture-owner="article"
-      style={{ height: vv?.height, top: vv?.top }}
+      style={
+        {
+          height: vv?.height,
+          top: vv?.top,
+          "--art-height": vv ? vv.height + "px" : undefined,
+          "--art-top": vv ? vv.top + "px" : undefined,
+        } as React.CSSProperties
+      }
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
@@ -137,6 +153,14 @@ export function ArticleCard({ post }: { post: Post }) {
 
 function Gallery({ files }: { files: FileDto[] }) {
   const [index, view] = useState<number | null>(null)
+  if (files.length > 4)
+    return (
+      <div className="grid gap-3">
+        {Array.from({ length: Math.ceil(files.length / 4) }, (_, i) => (
+          <Gallery key={i} files={files.slice(i * 4, i * 4 + 4)} />
+        ))}
+      </div>
+    )
   return (
     <div className="article-gallery" data-count={files.length}>
       {files.map((file, i) =>
@@ -180,26 +204,22 @@ function Embedded({ id }: { id: string }) {
 function Piece({ b }: { b: Block }) {
   switch (b.kind) {
     case "media":
-      return <Gallery files={b.files || []} />
+      return (
+        <figure>
+          <Gallery files={b.files || []} />
+          {b.text && (
+            <figcaption className="text-sm text-center opacity-70 mt-2 whitespace-pre-wrap">
+              {b.text}
+            </figcaption>
+          )}
+        </figure>
+      )
     case "line":
       return <hr className="my-6 border-border" />
     case "code":
-      return (
-        <div className="rounded-xl bg-black/10 p-3">
-          <button
-            className="float-right text-xs"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(b.text)
-                .then(() => toast({ title: "Скопировано" }))
-                .catch(() => warn("Не удалось скопировать"))
-            }
-          >
-            Копировать
-          </button>
-          <pre className="overflow-auto text-sm">{b.text}</pre>
-        </div>
-      )
+      return <Code text={b.text} language={b.language} />
+    case "table":
+      return <GridTable cells={b.cells!} />
     case "math":
       return (
         <Suspense fallback={b.text}>
@@ -270,7 +290,11 @@ function Reader({
         </header>
         <div className="article-scroll" data-testid="article-reader">
           <div className="mx-auto max-w-[740px]">
-            {a.cover && <Gallery files={[a.cover]} />}
+            {a.cover && (
+              <div className="art-banner">
+                <Gallery files={[a.cover]} />
+              </div>
+            )}
             <article
               className="article-body px-5 pb-20"
               data-selectable
@@ -494,6 +518,36 @@ function TextArea({
     />
   )
 }
+// Existing drafts may contain a standalone rich-text table.
+function upgrade(draft: Draft) {
+  const blocks = draft.blocks.flatMap<Block>((b) => {
+    if (b.kind === "media" && b.files && b.files.length > 4) {
+      const groups: Block[] = []
+      for (let i = 0; i < b.files.length; i += 4)
+        groups.push({ ...b, id: i ? uid() : b.id, files: b.files.slice(i, i + 4) })
+      return groups
+    }
+    if (b.kind === "html" && /^<table[ >]/i.test(b.text)) {
+      const doc = document.createElement("div")
+      doc.innerHTML = clean(b.text)
+      const t = doc.firstChild
+      if (t instanceof HTMLTableElement && doc.childNodes.length === 1) {
+        const cells = Array.from(t.rows, (r) => Array.from(r.cells, (c) => c.textContent || ""))
+        if (
+          cells.length &&
+          cells.length <= 10 &&
+          cells[0].length &&
+          cells[0].length <= 10 &&
+          cells.every((r) => r.length === cells[0].length)
+        )
+          return [{ ...b, kind: "table" as const, text: "", cells }]
+      }
+    }
+    return [b]
+  })
+  return { ...draft, blocks }
+}
+import {useVibexMe} from "./data"
 function Editor({
   initial,
   fromPost,
@@ -503,22 +557,24 @@ function Editor({
 }: SelectionProps & { initial: Draft; back: (draft: Draft) => void }) {
   const me = useVibexSelf()!
   const create = useCreatePost()
-  const [a, update] = useState(initial),
+  const [a, update] = useState(() => upgrade(initial)),
     [preview, show] = useState(false),
     [busy, lock] = useState(false)
   const [status, note] = useState(initial.revision ? "Сохранено" : "Черновик")
   const [menu, open] = useState(""),
     [value, write] = useState(""),
-    [rows, setRows] = useState(3),
-    [cols, setCols] = useState(3)
+    [cropFile, setCrop] = useState<File>()
   const cover = useRef<HTMLInputElement>(null),
     upload = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLDivElement | null>(null),
     anchor = useRef(initial.blocks[0]!.id)
   const seq = useRef(initial.revision),
-    saved = useRef(initial),
+    saved = useRef(a),
     chain = useRef(Promise.resolve())
+  const limit=useVibexMe().data?.person.premium?6000:3000
+  const count=a.title.length+a.blocks.reduce((n,b)=>n+(b.kind==="table"?b.cells!.flat().join(""):b.kind==="html"?b.text.replace(/<[^>]*>/g,"").replace(/&(?:\w+|#\d+);/g," "):b.kind==="post"?"":b.text).length,0)
   function save(d: Draft) {
+    if(count>limit){note("Превышен лимит");return Promise.resolve()}
     const job = chain.current.then(async () => {
       if (saved.current === d) return
       note("Сохраняем…")
@@ -544,6 +600,7 @@ function Editor({
     }
   }, [a])
   async function finish(mode: "back" | "publish" | "attach") {
+    if(count>limit){warn("Сократите статью на "+(count-limit)+" знаков");return}
     if (busy) return
     lock(true)
     try {
@@ -562,13 +619,34 @@ function Editor({
   function change(id: string, changes: Partial<Block>) {
     update((prev) => ({ ...prev, blocks: prev.blocks.map((b) => (b.id === id ? { ...b, ...changes } : b)) }))
   }
-  function insert(b: Block) {
+  function removeBlock(i: number) {
+    const blocks = a.blocks.slice()
+    blocks.splice(i, 1)
+    if (blocks[i]?.kind === "html" && !blocks[i].text && blocks[i - 1]?.kind === "html") blocks.splice(i, 1)
+    if (!blocks.some((b) => b.kind === "html")) blocks.push(block())
+    if (!blocks.some((b) => b.id === anchor.current))
+      anchor.current = blocks[Math.max(0, i - 1)]?.id ?? blocks[0].id
+    update({ ...a, blocks })
+  }
+  function move(i: number, step: number) {
+    const blocks = a.blocks.slice()
+    let j = i + step
+    while (blocks[j]?.kind === "html" && !blocks[j].text.trim()) j += step
+    if (!blocks[j]) return
+    const [moved] = blocks.splice(i, 1)
+    blocks.splice(j, 0, moved)
+    update({ ...a, blocks })
+    requestAnimationFrame(() =>
+      document.getElementById("piece-" + moved.id)?.scrollIntoView({ block: "nearest" }),
+    )
+  }
+  function insert(b: Block, ...others: Block[]) {
     const next = block(),
       id = anchor.current
     update((prev) => {
       const blocks = [...prev.blocks]
       const index = blocks.findIndex((o) => o.id === id)
-      blocks.splice(index < 0 ? blocks.length : index + 1, 0, b, next)
+      blocks.splice(index < 0 ? blocks.length : index + 1, 0, b, ...others, next)
       return { ...prev, blocks }
     })
     anchor.current = next.id
@@ -576,22 +654,21 @@ function Editor({
     open("")
     requestAnimationFrame(() => document.getElementById("piece-" + b.id)?.scrollIntoView({ block: "center" }))
   }
-  async function add(files: FileList | null, isCover = false) {
+  async function add(files: FileList | null) {
     if (!files?.length || busy) return
+    const selected = Array.from(files)
+    if (a.blocks.length + Math.ceil(selected.length / 4) + 1 > 150)
+      return warn("В статье может быть до 150 блоков")
     lock(true)
     try {
-      const items: FileDto[] = []
-      for (const file of Array.from(files).slice(0, isCover ? 1 : 10)) {
-        if (
-          !/^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type) ||
-          (isCover && !file.type.startsWith("image"))
-        )
-          throw Error()
-        items.push(await filesApi.upload(file, "post"))
+      const groups: Block[] = []
+      for (const file of selected) {
+        if (!/^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type)) throw Error()
+        if (!groups.length || groups.at(-1)!.files!.length === 4)
+          groups.push({ ...block("media"), files: [] })
+        groups.at(-1)!.files!.push(await filesApi.upload(file, "post"))
       }
-      if (isCover) update((prev) => ({ ...prev, cover: items[0] }))
-      else insert({ ...block("media"), files: items })
-      open("")
+      insert(groups[0], ...groups.slice(1))
     } catch {
       warn("Не удалось загрузить медиафайл")
     } finally {
@@ -623,11 +700,6 @@ function Editor({
     write("")
   }
   function addSpecial() {
-    if (menu === "Таблица") {
-      const cells = "<td><br></td>".repeat(cols)
-      insert(block("html", "<table><tbody>" + ("<tr>" + cells + "</tr>").repeat(rows) + "</tbody></table>"))
-      return
-    }
     const text = value.trim()
     if (!text) return
     if (menu === "Предпросмотр ссылки" && !/^https?:\/\/[^\s]+$/i.test(text))
@@ -641,13 +713,13 @@ function Editor({
       insert(block("post", id))
       return
     }
-    insert(block(menu === "Код" ? "code" : menu === "LaTeX" ? "math" : "link", text))
+    insert(block(menu === "LaTeX" ? "math" : "link", text))
   }
   return (
     <Surface back={() => (menu ? open("") : finish("back"))}>
       <header className="article-bar">
         <Back go={() => finish("back")} />
-        <small className="mr-auto truncate text-text-secondary">{status}</small>
+        <small className="mr-auto truncate text-text-secondary"><span className={count>limit?"text-red-500":""}>{count} / {limit}</span> · {status}</small>
         <button
           className="rounded-full bg-surface-secondary px-3 text-sm font-medium"
           onClick={() => show(true)}
@@ -665,7 +737,7 @@ function Editor({
             hidden
             accept="image/jpeg,image/png,image/gif,image/webp"
             onChange={(e) => {
-              void add(e.target.files, true)
+              setCrop(e.target.files?.[0])
               e.target.value = ""
             }}
           />
@@ -735,11 +807,24 @@ function Editor({
                     }}
                     change={(text) => change(b.id, { text })}
                   />
+                ) : b.kind === "media" || b.kind === "table" || b.kind === "code" ? (
+                  <BlockTools
+                    b={b}
+                    save={(patch) => change(b.id, patch)}
+                    move={(step) => move(i, step)}
+                    remove={() => removeBlock(i)}
+                  >
+                    {b.kind === "table" ? (
+                      <GridTable cells={b.cells!} edit={(cells) => change(b.id, { cells })} />
+                    ) : (
+                      <Piece b={b} />
+                    )}
+                  </BlockTools>
                 ) : (
                   <>
                     <Piece b={b} />
                     <div className="flex justify-end gap-4 py-2 text-sm text-text-secondary">
-                      {b.kind !== "media" && b.kind !== "line" && (
+                      {b.kind !== "line" && (
                         <button
                           onClick={() => {
                             const text = prompt("Изменить", b.text)
@@ -754,10 +839,7 @@ function Editor({
                           Изменить
                         </button>
                       )}
-                      <button
-                        aria-label="Удалить блок"
-                        onClick={() => update({ ...a, blocks: a.blocks.filter((x) => x !== b) })}
-                      >
+                      <button aria-label="Удалить блок" onClick={() => removeBlock(i)}>
                         <RiDeleteBinLine size={18} />
                       </button>
                     </div>
@@ -773,52 +855,53 @@ function Editor({
           <span className="rounded-xl bg-surface p-4">Сохранение…</span>
         </div>
       )}
-      {menu && (
-        <div className="article-menu bg-surface shadow-float">
-          {menu === "plus" ? (
-            <>
-              <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
-              {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
-                <button key={k} onClick={() => (k === "Разделитель" ? insert(block("line")) : toggle(k))}>
-                  {k}
+      {cropFile && (
+        <Crop
+          file={cropFile}
+          aspect={2.5}
+          cancel={() => setCrop(undefined)}
+          done={(cover) => {
+            update((prev) => ({ ...prev, cover }))
+            setCrop(undefined)
+          }}
+        />
+      )}
+      {menu === "Таблица" ? (
+        <TablePicker cancel={() => open("")} save={(cells) => insert({ ...block("table"), cells })} />
+      ) : menu === "Код" ? (
+        <CodeEditor cancel={() => open("")} save={(v) => insert({ ...block("code"), ...v })} />
+      ) : (
+        menu && (
+          <div className="article-menu bg-surface shadow-float">
+            {menu === "plus" ? (
+              <>
+                <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
+                {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
+                  <button key={k} onClick={() => (k === "Разделитель" ? insert(block("line")) : toggle(k))}>
+                    {k}
+                  </button>
+                ))}
+              </>
+            ) : menu === "text" ? (
+              [
+                ["Заголовок", "h2"],
+                ["Подзаголовок", "h3"],
+                ["Основной текст", "p"],
+              ].map(([label, tag]) => (
+                <button
+                  onMouseDown={(e) => e.preventDefault()}
+                  key={tag}
+                  onClick={() => {
+                    format("formatBlock", tag)
+                    open("")
+                  }}
+                >
+                  {label}
                 </button>
-              ))}
-            </>
-          ) : menu === "text" ? (
-            [
-              ["Заголовок", "h2"],
-              ["Подзаголовок", "h3"],
-              ["Основной текст", "p"],
-            ].map(([label, tag]) => (
-              <button
-                onMouseDown={(e) => e.preventDefault()}
-                key={tag}
-                onClick={() => {
-                  format("formatBlock", tag)
-                  open("")
-                }}
-              >
-                {label}
-              </button>
-            ))
-          ) : (
-            <>
-              <strong>{menu}</strong>
-              {menu === "Таблица" ? (
-                [rows, cols].map((n, i) => (
-                  <label key={i} className="flex items-center justify-between">
-                    {i ? "Столбцы" : "Строки"}
-                    <input
-                      type="range"
-                      min="1"
-                      max="10"
-                      value={n}
-                      onChange={(e) => (i ? setCols : setRows)(+e.target.value)}
-                    />
-                    {n}
-                  </label>
-                ))
-              ) : (
+              ))
+            ) : (
+              <>
+                <strong>{menu}</strong>
                 <textarea
                   autoFocus
                   rows={3}
@@ -827,14 +910,14 @@ function Editor({
                   value={value}
                   onChange={(e) => write(e.target.value)}
                 />
-              )}
-              {menu === "LaTeX" && <Piece b={block("math", value)} />}
-              <button className="article-cta" onClick={addSpecial}>
-                Вставить
-              </button>
-            </>
-          )}
-        </div>
+                {menu === "LaTeX" && <Piece b={block("math", value)} />}
+                <button className="article-cta" onClick={addSpecial}>
+                  Вставить
+                </button>
+              </>
+            )}
+          </div>
+        )
       )}
       <div className="article-tools" onMouseDown={(e) => e.preventDefault()}>
         <button aria-label="Вставить блок" onClick={() => toggle("plus")}>

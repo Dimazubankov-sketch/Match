@@ -1,10 +1,13 @@
+import {toast} from "@/ui/overlays"
+import {vk} from "./data"
+import {Approval} from "./match-bot"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ReacceptForm } from "@/os/legal-reaccept";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/query";
 import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
 import {
-  RiAddLine,
+  RiAddLine,RiCloseLine,
   RiArrowLeftLine,
   RiChat3Fill,
   RiChat3Line,
@@ -41,6 +44,7 @@ import { DRAWER_WIDTH, SidebarPanel } from "./sidebar";
 import { PushDrawer } from "@/ui/push-drawer";
 import { VibexAuthScreen } from "./auth-screen";
 import { PROFILES_KEY, useVibexProfiles, useVibexSession, vibexAuth } from "./vibex-session";
+import {PremiumPage} from './premium'
 import { personByHandle, useActivityCount, useChats, useFeed, useFollow, useSuggested, useUpdateSettings, useVibexMe } from "./data";
 import { VibexHeader, VibexSearchButton, VibexTitle } from "./header";
 import { VibexTabBar } from "./tabbar";
@@ -106,6 +110,29 @@ function VibexShell() {
   const win = useWindow();
   const store = useVibexStore();
 
+  const chats=useChats().data
+  const notifications=useVibexMe().data?.settings.notifications.messages
+  const previous=useRef<Map<string,string>|null>(null)
+  useEffect(()=>{
+    if(!chats)return
+    const old=previous.current
+    previous.current=new Map(chats.map(c=>[c.id,c.lastMessageAt]))
+    if(!old||!notifications)return
+    const fresh=chats.find(c=>c.group&&!c.muted&&c.unread&&c.lastMessage&&!c.lastMessage.mine&&old.get(c.id)!==c.lastMessageAt&&store.getState().chatId!==c.id)
+    if(fresh)toast({title:fresh.group!.title+" · Новое сообщение"})
+  },[chats,notifications])
+  useEffect(()=>{
+    const invite=new URLSearchParams(location.search).get("join")
+    if(!invite)return
+    window.history.replaceState(null,"",location.pathname)
+    if(!confirm("Вступить в беседу Match по приглашению?"))return
+    void api.post<{id:string}|{pending:true}>("/api/vibex/groups/join",{invite}).then(c=>{
+      if("pending" in c)return toast({title:"Заявка на вступление отправлена"})
+      queryClient.setQueryData(vk.chat(c.id),c)
+      void queryClient.invalidateQueries({queryKey:vk.chats})
+      store.getState().openChat(c.id)
+    }).catch(()=>toast({title:"Ссылка недействительна или доступ ограничен",tone:"danger"}))
+  },[store])
   // Deep links: notifications / banners → a chat, a post (or its comments), a person; shared links → the post.
   useEffect(() => {
     const { chatId, postId, userId, comments } = win.params;
@@ -125,7 +152,8 @@ function VibexShell() {
       {ff === "desktop" ? <DesktopVibex /> : <MobileVibex />}
       <PublicationViewerHost />
       <CommentsScreen />
-      <PostComposer />
+      <Approval/>
+      <PostComposer /><PremiumPage/>
       <ShareSheet />
     </div>
   );
@@ -186,10 +214,54 @@ function FeedModeSwitch({ className }: { className?: string }) {
 
 /** Главная: posts only (publications live in profiles). «Подписки» shows only the people I follow. */
 function Feed({ switcher = true }: { switcher?: boolean }) {
-  const [mode] = useFeedMode();
+  const [mode,setMode] = useFeedMode();
   const feed = useFeed(mode);
+  const container=useRef<HTMLDivElement>(null);
+  const [pull,height]=useState(0);
+  const [loading,busy]=useState(false);
+  useEffect(()=>{
+    const el=container.current?.closest<HTMLElement>(".scroll-area");
+    if(!el||loading)return;
+    let start:{x:number;y:number;top:boolean}|null=null, axis="",distance=0;
+    const cancel=()=>{start=null;axis="";height(0);distance=0};
+    const down=(e:TouchEvent)=>{
+      cancel();
+      if(e.touches.length!==1||(e.target as HTMLElement).closest('[data-gesture-owner],input,textarea,video,.overflow-x-auto'))return;
+      const t=e.touches[0];
+      start={x:t.clientX,y:t.clientY,top:el.scrollTop<=1}
+    };
+    const move=(e:TouchEvent)=>{
+      if(!start||e.touches.length!==1)return cancel();
+      const dx=e.touches[0].clientX-start.x,dy=e.touches[0].clientY-start.y;
+      if(!axis&&Math.max(Math.abs(dx),Math.abs(dy))>7)
+        axis=Math.abs(dx)>Math.abs(dy)*1.5?"x":start.top&&dy>Math.abs(dx)*1.5?"pull":"scroll";
+      if(axis==="pull"){
+        if(e.cancelable)e.preventDefault();
+        distance=Math.min(76,Math.max(0,dy*.54));height(distance)
+      }
+    };
+    const up=(e:TouchEvent)=>{
+      if(!start)return;
+      const dx=e.changedTouches[0].clientX-start.x;
+      if(axis==="x"&&Math.abs(dx)>62&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-start.y)*1.4){
+        const next=dx<0?"following":"recommended";
+        if(next!==mode){setMode(next);el.scrollTop=0}
+      }
+      if(axis==="pull"&&distance>=52){
+        busy(true);
+        void Promise.all([feed.refetch(),new Promise(r=>setTimeout(r,400))]).finally(()=>busy(false))
+      }
+      cancel()
+    };
+    el.addEventListener("touchstart",down,{passive:true});
+    el.addEventListener("touchmove",move,{passive:false});
+    el.addEventListener("touchend",up);
+    el.addEventListener("touchcancel",cancel);
+    return ()=>{el.removeEventListener("touchstart",down);el.removeEventListener("touchmove",move);el.removeEventListener("touchend",up);el.removeEventListener("touchcancel",cancel)}
+  },[mode,loading,feed.refetch]);
   return (
-    <div className="flex flex-col gap-3" data-testid="vibex-feed" data-mode={mode}>
+    <div ref={container} className="relative flex flex-col gap-3" data-testid="vibex-feed" data-mode={mode} style={{paddingTop:loading?48:pull,transition:pull?"none":"padding .25s"}}>
+      {(loading||pull>0)&&<div className="absolute inset-x-0 top-0 grid place-items-center overflow-hidden text-sm text-primary" style={{height:loading?48:pull}}><svg aria-label="Обновление ленты" viewBox="0 0 28 28" width="25" height="25" className={loading?"animate-spin":""} style={{transform:loading?undefined:"rotate("+pull*5+"deg)",opacity:loading?1:Math.min(1,pull/52)}}>{Array.from({length:10},(_,i)=><path key={i} d="M14 3V8" stroke="#84858e" strokeWidth="3" strokeLinecap="round" transform={"rotate("+i*36+" 14 14)"} opacity={.16+.09*i}/>)}</svg></div>}
       {switcher && <FeedModeSwitch className="mx-auto w-full max-w-[320px]" />}
       <ComposerPrompt />
       <PostList key={mode} query={feed} empty={mode === "following" ? <FollowingEmpty /> : <FeedEmpty />} />
@@ -347,6 +419,7 @@ function NewPostFab({ className }: { className?: string }) {
 // ---------------------------------------------------------------- desktop
 
 function DesktopVibex() {
+  const ui=useVibexStore()
   const t = useT();
   const trouble = useNetworkTrouble();
   const section = useVibex((s) => s.section);
@@ -414,6 +487,7 @@ function DesktopVibex() {
               and Профиль have none: their header is then only a thin strip over the content (window move, the
               window menu), so no empty bar takes room. */}
           <WindowHeader className={cx("relative", !page && UNTITLED.has(section) ? "pointer-events-none absolute inset-x-0 top-0 z-10 bg-transparent [&_button]:pointer-events-auto" : "bg-surface/90 backdrop-blur")}>
+            {!page&&section==="settings"&&<IconButton label="Закрыть настройки" onClick={()=>ui.getState().go(ui.getState().previous)}><RiCloseLine/></IconButton>}
             {page && (
               <IconButton label={t("common.back")} onClick={back} data-testid="vibex-back">
                 <RiArrowLeftLine className="size-5" />
@@ -421,7 +495,7 @@ function DesktopVibex() {
             )}
             {!page && (!UNTITLED.has(section) || trouble) && <VibexTitle className="pointer-events-none absolute inset-x-28 top-1/2 -translate-y-1/2 justify-center">{UNTITLED.has(section) ? null : t(SECTION_TITLE[section])}</VibexTitle>}
             {/* Step 2.11: the same search button as on phones (Главная, Профиль): it opens the Search tab. */}
-            {!page && section === "me" && <VibexSearchButton className="ml-auto" />}
+            {((!page && section === "me")||page?.kind==="person") && <VibexSearchButton className="ml-auto" />}
           </WindowHeader>
           <div className="scroll-area flex-1">
             <Column>{page ? <PageBody page={page} key={`${page.kind}:${page.id}`} /> : <SectionBody section={section} />}</Column>
@@ -452,7 +526,8 @@ function MobileVibex() {
   const scroller = useRef<HTMLDivElement>(null);
   const feedTop = useHideOnScroll(scroller, 60, section === "feed" && !chatId && stack.length === 0);
   // A swipe to the right from anywhere opens the side menu (only on the main screens, not over a chat / page).
-  useEdgeSwipe(root, { enabled: !chatId && stack.length === 0, open: drawer, setOpen: setDrawer, progress: drawerProgress, width: DRAWER_WIDTH });
+  const [feedMode]=useFeedMode();
+  useEdgeSwipe(root, { enabled: (drawer||section!=="feed"||feedMode!=="following") && !chatId && stack.length === 0, open: drawer, setOpen: setDrawer, progress: drawerProgress, width: DRAWER_WIDTH });
 
   // Step 2.9: a new post is the floating "+" (feed and profile), like the pencil in «Чаты».
   // Step 2.10: Главная | Поиск | Уведомления | Чаты | Профиль.
@@ -521,10 +596,11 @@ function MobileVibex() {
       <AnimatePresence>
         {stack.map((p, i) => (
           <SlidePage key={`${p.kind}:${p.id}:${i}`} onBack={back} z={40 + i}>
-            <WindowHeader className="border-b">
+            <WindowHeader className={p.kind==="person"?"peer-nav":"border-b"}>
               <IconButton label={t("common.back")} onClick={back} data-testid="vibex-back">
                 <RiArrowLeftLine className="size-5" />
               </IconButton>
+              {p.kind==="person"&&<VibexSearchButton className="ml-auto"/>}
             </WindowHeader>
             <div className="scroll-area flex-1 bg-surface-secondary/50">
               <Column>
@@ -564,7 +640,7 @@ function SlidePage({ children, onBack, z }: { children: ReactNode; onBack: () =>
       dragControls={controls}
       onPointerDown={(e) => {
         // Step 2.10: one priority for every gesture (os/gesture-priority): players and seeks first.
-        if (!mayStart("chat-swipe-back", e.target)) return;
+        if ((e.target as HTMLElement).closest('[data-testid="chat-info"],[data-testid="group-info"]') || !mayStart("chat-swipe-back", e.target)) return;
         controls.start(e);
       }}
       dragConstraints={{ left: 0, right: 0 }}

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RiCloseLine, RiDownload2Line, RiShareForwardLine } from "@remixicon/react";
 import qrcode from "qrcode-generator";
 import { vibexProfileLink, type VibexPersonDto } from "@voidex/shared";
-import { VibexGlyph } from "@/brand/brand";
+
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/cx";
 import { toast } from "@/ui/overlays";
@@ -22,7 +22,7 @@ export function profileLink(handle: string) {
 /** The modules of the code (true = dark), medium error correction. */
 function useMatrix(text: string): boolean[][] {
   return useMemo(() => {
-    const qr = qrcode(0, "Q");
+    const qr = qrcode(0, "H");
     qr.addData(unescape(encodeURIComponent(text)), "Byte");
     qr.make();
     const n = qr.getModuleCount();
@@ -48,7 +48,7 @@ export function QrCode({ text, size = 232, className }: { text: string; size?: n
   const lo = (n - hole) / 2;
   const underLogo = (r: number, c: number) => r >= lo && r < lo + hole && c >= lo && c < lo + hole;
   const dots: string[] = [];
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r]![c] && !finder(r, c) && !underLogo(r, c)) dots.push(`M${c + 0.12},${r + 0.5}a0.38,0.38 0 1,0 0.76,0a0.38,0.38 0 1,0 -0.76,0`);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r]![c] && !finder(r, c) && !underLogo(r, c)) dots.push(`M${c+.22},${r}h.56q.22,0 .22,.22v.56q0,.22 -.22,.22h-.56q-.22,0 -.22,-.22v-.56q0,-.22 .22,-.22Z`);
   const eye = (x: number, y: number) => (
     <g key={`${x},${y}`}>
       <rect x={x + 0.5} y={y + 0.5} width={6} height={6} rx={1.9} fill="none" stroke="currentColor" strokeWidth={1} />
@@ -56,7 +56,7 @@ export function QrCode({ text, size = 232, className }: { text: string; size?: n
     </g>
   );
   return (
-    <svg viewBox={`-1 -1 ${n + 2} ${n + 2}`} width={size} height={size} className={cx("block", className)} role="img" aria-label={text} data-testid="qr-code" data-text={text} data-modules={n}>
+    <svg viewBox={`-1 -1 ${n + 2} ${n + 2}`} width={size} height={size} className={cx("block", className)} role="img" aria-label="QR-код Match" data-testid="qr-code" data-modules={n}>
       <path d={dots.join("")} fill="currentColor" />
       {eye(0, 0)}
       {eye(n - 7, 0)}
@@ -69,19 +69,19 @@ export function QrCode({ text, size = 232, className }: { text: string; size?: n
  * D2: the code with the Vibex logo in its middle. The white square is exactly the cut-out of the grid
  * (whole modules, centred on the middle module), the glyph sits in it with the same margin on every side.
  */
-function QrWithLogo({ text, size }: { text: string; size: number }) {
+export function QrWithLogo({ text, size }: { text: string; size: number }) {
   const n = useMatrix(text).length;
   const unit = size / (n + 2);
   const box = logoModules(n) * unit;
   return (
-    <div className="relative" style={{ width: size, height: size }} data-testid="qr-with-logo">
+    <div className="relative" style={{ width: size, height: size, color:"#6324b9" }} data-testid="qr-with-logo">
       <QrCode text={text} size={size} />
       <span
         className="absolute flex items-center justify-center rounded-[22%] bg-white"
-        style={{ width: box, height: box, left: (size - box) / 2, top: (size - box) / 2, padding: box * 0.14 }}
+        style={{ width: box, height: box, left: (size - box) / 2, top: (size - box) / 2, overflow:"hidden" }}
         data-testid="qr-logo"
       >
-        <VibexGlyph className="size-full" />
+        <img src="/loop.png" alt="" className="size-full scale-[1.45]" />
       </span>
     </div>
   );
@@ -111,12 +111,12 @@ const QR_BUTTON = "vx-glass flex h-12 min-w-0 flex-1 basis-0 max-w-[176px] items
 
 /** The card as a PNG: the code, the username, white background (for saving or sending). */
 async function cardPng(text: string, handle: string): Promise<Blob | null> {
-  const qr = qrcode(0, "Q");
+  const qr = qrcode(0, "H");
   qr.addData(unescape(encodeURIComponent(text)), "Byte");
   qr.make();
   const n = qr.getModuleCount();
   const scale = 16;
-  const pad = 48;
+  const pad = 64;
   const side = n * scale + pad * 2;
   const canvas = document.createElement("canvas");
   canvas.width = side;
@@ -125,8 +125,31 @@ async function cardPng(text: string, handle: string): Promise<Blob | null> {
   if (!g) return null;
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, canvas.width, canvas.height);
-  g.fillStyle = "#1c1a2e";
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(pad + c * scale, pad + r * scale, scale, scale);
+  g.fillStyle = "#6324b9";
+  const hole=logoModules(n),start=(n-hole)/2
+  const logo=new Image()
+  logo.src="/loop.png"
+  await logo.decode()
+  const eye=(x:number,y:number)=>{
+    for(const [i,r] of [[0,1.8],[1,1],[2,.8]]){
+      g.fillStyle=i===1?"white":"#6324b9"
+      g.beginPath()
+      g.roundRect(pad+(x+i)*scale,pad+(y+i)*scale,(7-2*i)*scale,(7-2*i)*scale,r*scale)
+      g.fill()
+    }
+  }
+  eye(0,0);eye(n-7,0);eye(0,n-7)
+
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r,c)){
+    if((r<7&&(c<7||c>=n-7))||(c<7&&r>=n-7))continue
+    if(r>=start&&r<start+hole&&c>=start&&c<start+hole)continue
+    g.beginPath()
+    g.roundRect(pad+c*scale,pad+r*scale,scale,scale,.22*scale)
+    g.fill()
+  }
+  const width=logo.naturalWidth
+  g.drawImage(logo,.155*width,.155*width,.69*width,.69*width,pad+start*scale,pad+start*scale,hole*scale,hole*scale)
+
   g.fillStyle = "#5b45f0";
   g.font = "600 38px -apple-system, system-ui, sans-serif";
   g.textAlign = "center";
@@ -148,7 +171,7 @@ export function ProfileQrSheet({ person, onClose }: { person: Pick<VibexPersonDt
     try {
       const blob = await cardPng(profileLink(person.handle), person.handle);
       if (!blob) return;
-      const file = new File([blob], `vibex-${person.handle}.png`, { type: "image/png" });
+      const file = new File([blob], `match-${person.handle}.png`, { type: "image/png" });
       if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({ files: [file], title: person.name });

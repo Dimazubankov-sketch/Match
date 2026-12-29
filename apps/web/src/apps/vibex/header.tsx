@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { RiSearchLine } from "@remixicon/react";
+import { RiCloseLine,RiSearchLine } from "@remixicon/react";
 import { cx } from "@/lib/cx";
 import { useT } from "@/lib/i18n";
 import { useNetworkTrouble } from "@/lib/network-status";
@@ -17,6 +17,8 @@ import { useVibex } from "./store";
  */
 export function VibexHeader({ title, search = false, beside, action, center, className }: { title?: ReactNode; search?: boolean; beside?: ReactNode; action?: ReactNode; center?: ReactNode; className?: string }) {
   const t = useT();
+  const settings=useVibex(s=>s.section==="settings")
+  const store=useVibex(s=>s)
   const setDrawer = useVibex((s) => s.setDrawer);
   // A header without a title still says «Обновление...» on a real connection problem (in the title's place).
   const trouble = useNetworkTrouble();
@@ -24,12 +26,12 @@ export function VibexHeader({ title, search = false, beside, action, center, cla
     <WindowHeader className={cx("relative h-[60px] gap-3 bg-surface px-4", className)}>
       <button
         type="button"
-        onClick={() => setDrawer(true)}
-        aria-label={t("vibex.nav.menu")}
+        onClick={() => settings?store.go(store.previous):setDrawer(true)}
+        aria-label={settings?"Закрыть настройки":t("vibex.nav.menu")}
         className="relative z-[1] flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-text shadow-[0_0_0_1px_rgba(24,18,60,0.06),0_2px_10px_rgba(60,40,140,0.12)] transition hover:bg-surface-hover"
         data-testid="vibex-menu"
       >
-        <MenuGlyph className="size-[22px]" />
+        {settings?<RiCloseLine/>:<MenuGlyph className="size-[22px]" />}
       </button>
       {/* Update 6 · D3: the title (or a control such as the feed switch) is centred on the header, whatever
           sits at its edges; Главная, Поиск and Профиль have no title. */}

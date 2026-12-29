@@ -1,8 +1,9 @@
-import {RiArticleLine} from "@remixicon/react"
+import {useVibexMe} from './data'
+import {RiArticleLine,RiVipCrownLine,RiMovie2Line,RiArrowRightSLine} from "@remixicon/react"
 import { useState, type ComponentType } from "react";
 import {
   RiChat3Line,
-  RiHeart3Line,
+  RiBookmarkLine,
   RiHome5Line,
   RiNotification3Line,
   RiSearchLine,
@@ -38,12 +39,12 @@ interface Row {
  * a tap on the screen beside it or Esc) and the row above «Настройки» on PC.
  */
 const MAIN: Row[] = [
-  { key: "me", label: "vibex.nav.myPage", icon: RiUser3Line },
+
   { key: "feed", label: "vibex.nav.home", icon: RiHome5Line },
   { key: "chats", label: "vibex.nav.messages", icon: RiChat3Line },
   { key: "people", label: "vibex.nav.search", icon: RiSearchLine },
   { key: "activity", label: "vibex.nav.activity", icon: RiNotification3Line },
-  { key: "history", label: "vibex.nav.history", icon: RiHeart3Line },
+  { key: "history", label: "vibex.nav.history", icon: RiBookmarkLine },
 ];
 
 export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: { variant: "rail" | "drawer"; collapsed?: boolean; onToggle?: () => void; onClose?: () => void }) {
@@ -53,6 +54,8 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
   const go = useVibex((s) => s.go);
   const unread = (useChats().data ?? []).reduce((n, c) => n + c.unread, 0);
   const activityUnread = useActivityCount().data?.unread ?? 0;
+  const person=useVibexMe().data?.person
+  const showPremium=useVibex(s=>s.showPremium)
   const showArticles=useVibex(s=>s.showArticles)
   const rail = variant === "rail";
   const [accounts, setAccounts] = useState(false);
@@ -95,9 +98,9 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
   };
 
   return (
-    <aside
+    <aside data-drawer={variant==="drawer"||undefined}
       className={cx(
-        "flex h-full flex-col bg-surface transition-[width] duration-300 ease-out",
+        "flex h-full flex-col overflow-y-auto bg-surface transition-[width] duration-300 ease-out",
         variant === "rail" && "shrink-0 border-r",
         collapsed ? "px-2 py-3" : "px-3 py-3",
         variant === "drawer" && "pb-[max(env(safe-area-inset-bottom),16px)]",
@@ -138,7 +141,11 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
         )}
       </BrandRow>
 
-      <nav className="flex flex-col gap-1" data-testid="vibex-nav">
+      <button type="button" data-testid="vibex-nav-me" onClick={()=>pick("me")} aria-label="Мой профиль" className={"match-myprofile "+(collapsed?"justify-center":"px-3")}>
+        <img src="/icon.jpeg" alt="" className="size-10 rounded-[13px]"/>
+        {!collapsed&&<><span className="min-w-0 flex-1 text-left font-semibold">Мой профиль<small className="block truncate text-sm font-normal text-text-secondary">{person?.address}</small></span><RiArrowRightSLine size={18}/></>}
+      </button>
+      <nav className="flex shrink-0 flex-col gap-0.5" data-testid="vibex-nav">
         {MAIN.map(item)}
         <button type="button" aria-label="Статьи" onClick={()=>{onClose?.();showArticles(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
           <RiArticleLine className="size-[22px] shrink-0 text-text-secondary"/>{!collapsed&&"Статьи"}
@@ -146,6 +153,12 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
         <button type="button" aria-label="Боты" aria-disabled="true" className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
           <svg className="size-[22px] text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="4" y="7.5" width="16" height="13" rx="3"/><path d="M12 7V3m-2 0h4M4 12H2m18 0h2M8 13v2m8-2v2"/></svg>
           {!collapsed&&"Боты"}
+        </button>
+        <button type="button" aria-label="Подписки" onClick={()=>{onClose?.();showPremium(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
+          <RiVipCrownLine className="size-[22px] text-primary"/>{!collapsed&&"Подписки"}
+        </button>
+        <button type="button" aria-label="Творческая студия" aria-disabled="true" className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
+          <RiMovie2Line className="size-[22px] text-text-secondary"/>{!collapsed&&"Творческая студия"}
         </button>
       </nav>
       {/* Settings sits at the bottom: the free space is between the sections and it, not under it. */}

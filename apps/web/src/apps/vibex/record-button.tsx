@@ -1,7 +1,8 @@
+import {SendArrow} from "./send-arrow"
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { RiArrowLeftSLine, RiArrowUpSLine, RiCameraSwitchLine, RiDeleteBinLine, RiLock2Line, RiLockUnlockLine, RiMicLine, RiPauseFill, RiRecordCircleFill, RiSendPlaneFill } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowUpSLine, RiCameraSwitchLine, RiDeleteBinLine, RiLock2Line, RiLockUnlockLine, RiMicLine, RiPauseFill, RiRecordCircleFill } from "@remixicon/react";
 import { cx } from "@/lib/cx";
 import { useFormFactor } from "@/lib/form-factor";
 import { useT } from "@/lib/i18n";
@@ -236,8 +237,9 @@ export function RecordButton({
           state === "cancel-zone" ? "bg-danger" : "bg-primary",
         )}
         style={{ x: drag.x * 0.5, y: drag.y * 0.5 }}
+        initial={{scale:matchMedia("(prefers-reduced-motion: reduce)").matches?1:.68}}
         animate={{ scale: active && !locked ? 1.45 : 1 }}
-        transition={{ type: "spring", stiffness: 500, damping: 32 }}
+        transition={{ type: "spring", stiffness: 510, damping: active?32:19 }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -264,12 +266,12 @@ export function RecordButton({
         {state === "sending" ? (
           <Spinner size={16} />
         ) : locked ? (
-          <RiSendPlaneFill className="size-[18px]" />
-        ) : mode === "voice" ? (
-          <RiMicLine className="size-[19px]" />
-        ) : (
-          <VideoMessageGlyph className="size-[22px]" />
-        )}
+          <SendArrow/>
+        ) : <AnimatePresence initial={false}>
+          <motion.span key={mode} className="absolute grid inset-0 place-items-center" initial={{opacity:0,scale:.38,rotate:-35}} animate={{opacity:1,scale:1,rotate:0}} exit={{opacity:0,scale:.45,rotate:35}} transition={{type:"spring",stiffness:490,damping:23}}>
+            {mode==="voice"?<RiMicLine className="size-[19px]"/>:<VideoMessageGlyph className="size-[22px]"/>}
+          </motion.span>
+        </AnimatePresence>}
       </motion.button>
       {/* The bar over the composer row (for circles the overlay shows the same). */}
       {active &&

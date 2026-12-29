@@ -8,13 +8,13 @@ import { z } from "zod";
  */
 
 export const VIBEX_MESSAGE_MAX = 4000;
-export const VIBEX_POST_MAX = 2000;
+export const VIBEX_POST_MAX = 3000;
 export const VIBEX_COMMENT_MAX = 1000;
 /** Files on one chat message / images on one post. */
 export const VIBEX_FILES_MAX = 10;
-export const VIBEX_FILE_MAX_BYTES = 10 * 1024 * 1024;
+export const VIBEX_FILE_MAX_BYTES = 1024 ** 3;
 /** Step 2.3: voice messages, video circles and post videos may be larger. */
-export const VIBEX_MEDIA_MAX_BYTES = 25 * 1024 * 1024;
+export const VIBEX_MEDIA_MAX_BYTES = VIBEX_FILE_MAX_BYTES;
 /** Post media: pictures (Step 2.3: and videos). */
 export const VIBEX_POST_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 export const VIBEX_POST_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
@@ -30,6 +30,7 @@ export const VIBEX_COVER_MAX_BYTES = 8 * 1024 * 1024;
 export const VIBEX_PAGE = 30;
 
 export interface VibexPersonDto {
+  premium?: boolean
   id: string;
   firstName: string;
   lastName: string;
@@ -75,7 +76,7 @@ export interface VibexFileDto {
 export type PollDraft = {minutes:number;multiple?:boolean;changeable?:boolean;shuffle?:boolean;quiz?:boolean;limited?:boolean;followers?:boolean;countries?:string[];options:{label:string;correct?:boolean;photo?:VibexFileDto;busy?:boolean}[]}
 export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];total:number;choices:number[];reason?:string;choice:number|null}
 
-export type ArticleBlock={id:string;kind:"html"|"media"|"code"|"math"|"line"|"link"|"post";text:string;files?:VibexFileDto[]}
+export type ArticleBlock={id:string;cells?:string[][];language?:string;kind:"html"|"media"|"table"|"code"|"math"|"line"|"link"|"post";text:string;files?:VibexFileDto[]}
 export type ArticleDraft={id:string;title:string;cover?:VibexFileDto;blocks:ArticleBlock[];updatedAt?:string;revision:number}
 
 export interface VibexPostDto {
@@ -108,6 +109,7 @@ export interface VibexPostDto {
 }
 
 export interface VibexMessageDto {
+  tasks?: {text:string;done:boolean}[]
   poll?:PollResult;
   id: string;
   conversationId: string;
@@ -142,10 +144,26 @@ export interface VibexGroupDto {
   /** Everyone in the group, me included. */
   members: VibexPersonDto[];
   /** My role: the creator ("owner") can rename the group and change its picture. */
-  role: "owner" | "member";
+  role: "owner" | "admin" | "member";
+  tags?: Record<string,string>;
+  restricted?: string[];
+  admins: Record<string,string[]>;
+  banned: VibexPersonDto[];
+  access: "link" | "open";
+  invite?: string;
+  alias?: string;
+  approval?: boolean;
+  noCopy?: boolean;
+  requests?: VibexPersonDto[];
+  extraLinks?: string[];
+  usage?: Record<string,number>;
 }
 
 export interface VibexChatDto {
+  privacy?: boolean; myShield?: boolean
+  blocked?: boolean;
+  typing?: string[];
+  muteUntil?: number;
   id: string;
   kind: "direct" | "group";
   /** Direct chats: the other person. Groups: null (see `group`). */
@@ -166,6 +184,7 @@ export interface VibexChatDto {
   /** Step 2.10: the message pinned at the top of the chat. */
   pinnedMessage?: { id: string; senderId: string; text: string; kind: VibexMessageKind } | null;
   /** Step 2.10: I may pin a message (direct chats: either person; groups: the owner). */
+  canModerate?: boolean;
   canPin?: boolean;
   /** Update 2 · C1: every pinned message, oldest first (`pinnedMessage` is the newest, for older apps). */
   pins?: VibexPinDto[];
@@ -181,7 +200,9 @@ export interface VibexHistoryItemDto {
 
 export type VibexMessageKind = "text" | "voice" | "circle";
 
+export type Business = {location?: {address:string;lat:number;lon:number}|null;hours?: ([string,string]|null)[]|null;zone?:string}
 export interface VibexProfileDto {
+  business?: Business | null
   person: VibexPersonDto;
   posts: number;
   me: boolean;
@@ -203,6 +224,8 @@ export interface VibexProfileDto {
 }
 
 export interface VibexCommentDto {
+  likes: number;
+  liked: boolean;
   id: string;
   postId: string;
   author: VibexPersonDto;
@@ -219,6 +242,9 @@ export interface VibexCommentDto {
 
 /** One VOIDEX account = one Vibex profile, created automatically; `person` is how others see me. */
 export interface VibexMeDto {
+  subscription?: {plan:'year'|'month';until:number} | null
+  joinedAt?: string;
+  city?: string;
   /** Always true since Step 2.3 (kept for older clients). */
   activated: boolean;
   person: VibexPersonDto;
@@ -259,6 +285,7 @@ export const VibexSettingsSchema = z.object({
     /** People who can't write to me or follow me. */
     blocked: z.array(z.string().uuid()).max(500).default([]),
     /** Update 2 · C3: who sees that I'm online / when I was last seen («nobody»: «был(а) недавно» for all). */
+    alwaysOnline: z.boolean().optional(),
     presence: z.enum(VIBEX_PRESENCE_AUDIENCES).default("everyone"),
   }).default({ messages: "everyone", profile: "everyone", posts: "everyone", readReceipts: true, blocked: [], presence: "everyone" }),
   notifications: z.object({
@@ -422,18 +449,22 @@ export const VibexActivateSchema = z.object({
 
 // ------------------------------------------------------------------ Step 2.9
 
-/** A story lives this long; then only its author sees it (the archive). */
+/** A story lives this long by default; then only its author sees it (the archive). */
 export const VIBEX_STORY_TTL_MS = 24 * 60 * 60 * 1000;
 export const VIBEX_STORY_TYPES = [...VIBEX_POST_IMAGE_TYPES, ...VIBEX_POST_VIDEO_TYPES];
 
 export interface VibexStoryDto {
+  hours?: number; ad?: boolean; link?: string
+  studio?: boolean;
+  overlay?: VibexFileDto | null;
+  caption?: string;
   id: string;
   owner: VibexPersonDto;
   file: VibexFileDto;
   kind: "photo" | "video";
   createdAt: string;
   expiresAt: string;
-  /** Past its 24 hours: only in the author's archive. */
+  /** Past its selected duration: only in the author's archive. */
   archived: boolean;
   /** I have seen it. */
   seen: boolean;
@@ -556,7 +587,7 @@ export const VibexChatMediaQuerySchema = z.object({ kind: z.enum(VIBEX_CHAT_MEDI
 export const vibexProfileLink = (origin: string, handle: string) => `${origin.replace(/\/+$/, "")}/u/${encodeURIComponent(handle)}`;
 
 /** Step 2.10: what the Vibex activity tab shows. */
-export const VIBEX_ACTIVITY_TYPES = ["follow", "like", "repost", "comment", "reply", "group", "post", "story"] as const;
+export const VIBEX_ACTIVITY_TYPES = ["follow", "like", "repost", "comment", "reply", "group", "post", "story", "mention"] as const;
 export type VibexActivityType = (typeof VIBEX_ACTIVITY_TYPES)[number];
 
 export interface VibexActivityDto {

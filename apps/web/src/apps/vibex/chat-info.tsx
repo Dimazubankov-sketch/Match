@@ -1,10 +1,10 @@
 import {PhotoZoom} from "./photo-zoom"
+import {useDragControls} from "motion/react"
 import {Options} from "./appearance"
 import {RiImageLine,RiFolderLine,RiUserFill} from "@remixicon/react"
 import {useMessages} from "./data"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { QrIcon } from "./qr-icon";
 import {
   RiArrowLeftSLine,
   RiBellLine,
@@ -24,10 +24,9 @@ import {
   RiSearch2Line,
   RiProhibited2Line,
   RiSearchLine,
-  RiShareForwardLine,
   RiUserLine,
 } from "@remixicon/react";
-import { VIBEX_CHAT_MEDIA_KINDS, canDeleteChatForAll, type VibexChatDto, type VibexChatMediaKind, type VibexMessageDto } from "@voidex/shared";
+import { VIBEX_CHAT_MEDIA_KINDS, type VibexChatDto, type VibexChatMediaKind, type VibexMessageDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
 import { DragStrip } from "@/ui/drag-strip";
@@ -40,7 +39,6 @@ import { AvatarViewer } from "./avatar-viewer";
 import { useChatMedia, useChatSearchIn, useClearChat, useDeleteChat, useFileUrl, useMuteChat, useProfile, useUpdateSettings, useVibexMe } from "./data";
 import { formatDuration } from "./recorder";
 import { PresenceDot, PresenceLine } from "./presence";
-import { ProfileQrSheet, shareProfile } from "./qr";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const TAB_LABEL: Record<VibexChatMediaKind, MessageKey> = {
@@ -65,15 +63,15 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
   const peer = chat.peer!;
   const profile = useProfile(peer.id).data;
   const me = useVibexMe().data;
+  const slide=useDragControls()
   const blocked = !!me?.settings.privacy.blocked.includes(peer.id);
   const [viewer, setViewer] = useState(false);
-  const [qr, setQr] = useState(false);
   const [searching, setSearching] = useState(false);
   const [gallery,setGallery]=useState(false);
-  const [confirm, setConfirm] = useState<null | "block" | "clear-me" | "clear-all" | "delete">(null);
+  const [confirm, setConfirm] = useState<null | "block" | "clear-me" | "clear-all" | "delete-me" | "delete-all">(null);
   const soundRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const [menu, setMenu] = useState<null | "sound" | "more">(null);
+  const [menu, setMenu] = useState<null | "clear" | "delete" | "more">(null);
   const mute = useMuteChat();
   const clear = useClearChat();
   const del = useDeleteChat();
@@ -93,15 +91,19 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
   const moreItems: MenuItem[] = [
     ...soundItems,
     {id:"search",label:"Поиск",icon:<RiSearchLine/>,onSelect:()=>setSearching(true)},
-    {id:"qr",label:"QR-код",icon:<QrIcon/>,onSelect:()=>setQr(true)},
     blocked
       ? { id: "unblock", label: t("vibex.info.unblock"), icon: <RiProhibited2Line />, onSelect: () => settings.mutate({ privacy: { blocked: me!.settings.privacy.blocked.filter((x) => x !== peer.id) } }) }
       : { id: "block", label: t("vibex.info.block"), icon: <RiProhibited2Line />, onSelect: () => setConfirm("block"), danger: true },
-    { id: "clear-me", label: t("vibex.info.clearMe"), icon: <RiEraserLine />, onSelect: () => setConfirm("clear-me") },
-    ...(canDeleteChatForAll(chat) ? [{ id: "clear-all", label: t("vibex.info.clearAll"), icon: <RiEraserLine />, onSelect: () => setConfirm("clear-all"), danger: true } as MenuItem] : []),
-    { id: "delete-chat", label: t("vibex.info.deleteChat"), icon: <RiDeleteBin6Line />, onSelect: () => setConfirm("delete"), danger: true },
-    { id: "share-profile", label: t("vibex.info.shareProfile"), icon: <RiShareForwardLine />, onSelect: () => void shareProfile(t, peer) },
-  ];
+    {id:"clear-history", label:"Очистить историю",icon:<RiEraserLine/>,onSelect:()=>setMenu("clear")},
+    {id:"delete-chat",label:"Удалить чат",icon:<RiDeleteBin6Line/>,danger:true,onSelect:()=>setMenu("delete")},
+  ]
+  const options:MenuItem[]=menu==="clear"?[
+    {id:"clear-me",label:"Очистить у себя",icon:<RiEraserLine/>,onSelect:()=>setConfirm("clear-me")},
+    {id:"clear-all",label:"Очистить у всех",icon:<RiEraserLine/>,danger:true,onSelect:()=>setConfirm("clear-all")}
+  ]:menu==="delete"?[
+    {id:"delete-me",label:"Удалить у себя",icon:<RiDeleteBin6Line/>,onSelect:()=>setConfirm("delete-me")},
+    {id:"delete-all",label:"Удалить у всех",icon:<RiDeleteBin6Line/>,danger:true,onSelect:()=>setConfirm("delete-all")}
+  ]:moreItems
 
   const runConfirm = () => {
     const c = confirm;
@@ -109,13 +111,13 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
     const fail = (e: unknown) => toast({ title: errorMessage(t, e), tone: "danger" });
     if (c === "block") settings.mutate({ privacy: { blocked: [...(me?.settings.privacy.blocked ?? []), peer.id] } }, { onError: fail });
     else if (c === "clear-me" || c === "clear-all") clear.mutate({ id: chat.id, scope: c === "clear-me" ? "me" : "all" }, { onError: fail, onSuccess: () => toast({ title: t("vibex.info.cleared") }) });
-    else if (c === "delete")
+    else if (c === "delete-me"||c==="delete-all")
       del.mutate(
-        { id: chat.id, scope: "me" },
+        { id: chat.id, scope: c==="delete-all"?"all":"me" },
         {
           onError: fail,
           onSuccess: () => {
-            toast({ title: t("vibex.chats.deletedForMe") });
+            toast({ title: t(c==="delete-all"?"vibex.chats.deletedForAll":"vibex.chats.deletedForMe") });
             onDeleted();
           },
         },
@@ -129,11 +131,16 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
       animate={reduced ? { opacity: 1 } : { x: 0 }}
       exit={reduced ? { opacity: 0 } : { x: "100%" }}
       transition={{ duration: 0.28, ease: EASE }}
+      drag={gallery||viewer||menu||confirm?false:"x"} dragDirectionLock dragListener={false} dragControls={slide}
+      style={{touchAction:"pan-y"}}
+      onPointerDown={e=>{if(!(e.target as HTMLElement).closest('[data-gesture-owner],select,input'))slide.start(e)}}
+      dragConstraints={{left:0,right:0}} dragElastic={{left:0,right:.85}}
+      onDragEnd={(_,i)=>{if(i.offset.x>92||i.offset.x>30&&i.velocity.x>550)searching?setSearching(false):onClose()}}
       data-testid="chat-info"
     >
       <div className="flex h-14 shrink-0 items-center justify-between px-3">
         <IconButton label="Назад" onClick={searching?()=>setSearching(false):onClose}><RiArrowLeftSLine className="size-7"/></IconButton>
-        <button ref={moreRef} className="p-3" aria-label="Ещё" onClick={()=>setMenu("more")}><RiMoreFill/></button>
+
       </div>
       {searching?<ChatSearch chat={chat} onPick={go}/>:<>
       <div className="scroll-area min-h-0 flex-1">
@@ -142,18 +149,19 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
           <h2 className="mt-4 max-w-full truncate text-xl font-semibold">{peer.name}</h2>
           <p className="text-[15px] text-text-secondary">@{peer.handle}</p>
           {bio&&<p className="mt-2 text-sm line-clamp-5 break-words">{bio}</p>}
-          <div className="my-7 flex w-full max-w-xs justify-evenly text-[13px] [&_svg]:mx-auto [&_svg]:mb-2 [&_svg]:size-12 [&_svg]:rounded-full [&_svg]:bg-surface-secondary [&_svg]:p-3">
+          <div className="my-7 grid grid-cols-4 w-full max-w-sm text-[13px] [&_svg]:mx-auto [&_svg]:mb-2 [&_svg]:size-12 [&_svg]:rounded-full [&_svg]:bg-surface-secondary [&_svg]:p-3">
             <button onClick={onProfile}><RiUserFill/>Профиль</button>
             <button onClick={()=>onCall("audio")}><RiPhoneFill/>Позвонить</button>
             <button onClick={()=>onCall("video")}><RiVidiconFill/>Видео</button>
+        <button ref={moreRef}  aria-label="Ещё" onClick={()=>setMenu("more")}><RiMoreFill/>Ещё</button>
           </div>
         </div>
         <Options chat={chat} gallery={()=>setGallery(true)} close={onClose}/>
       </div>
       {gallery&&<Gallery id={chat.id} back={()=>setGallery(false)}/>}
       </>}
-      <Popover open={menu === "more"} onClose={() => setMenu(null)} anchor={moreRef} testId="info-more-menu">
-        <MenuList items={moreItems} onDone={() => setMenu(null)} />
+      <Popover open={!!menu} onClose={() => setMenu(null)} anchor={moreRef} testId="info-more-menu">
+        <MenuList key={menu} items={options} onDone={() => setMenu(null)} />
       </Popover>
       <ConfirmDialog
         open={!!confirm}
@@ -168,13 +176,12 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
                 ? t("vibex.info.clearAllTitle")
                 : t("vibex.info.deleteChat")
         }
-        message={confirm === "block" ? t("vibex.info.blockBody") : confirm === "clear-me" ? t("vibex.info.clearMeBody") : confirm === "clear-all" ? t("vibex.info.clearAllBody") : t("vibex.info.deleteChatBody")}
-        confirmLabel={confirm === "block" ? t("vibex.info.block") : confirm === "delete" ? t("vibex.info.deleteChat") : t("vibex.info.clear")}
+        message={confirm === "block" ? t("vibex.info.blockBody") : confirm === "clear-me" ? t("vibex.info.clearMeBody") : confirm === "clear-all" ? t("vibex.info.clearAllBody") : confirm==="delete-all"?"Чат и вся переписка исчезнут у обоих участников. Отменить это действие нельзя.":"Чат и история исчезнут только у вас. У собеседника переписка останется."}
+        confirmLabel={confirm === "block" ? t("vibex.info.block") : confirm?.startsWith("delete") ? t("vibex.info.deleteChat") : t("vibex.info.clear")}
         danger
         testId="chat-info-confirm"
       />
       <AvatarViewer person={viewer ? peer : null} onClose={() => setViewer(false)} />
-      <ProfileQrSheet person={qr ? peer : null} onClose={() => setQr(false)} />
     </motion.div>
   );
 }
@@ -262,7 +269,7 @@ function Gallery({id,back}:{id:string;back:()=>void}){
  const q=useMessages(id)
  const [tab,set]=useState(0),[photo,view]=useState<string|null>(null)
  const messages=q.data?.pages.flatMap(p=>p.items)||[]
- const files=messages.flatMap(m=>m.files)
+ const files=messages.filter(m=>m.kind!=="circle").flatMap(m=>m.files)
  const media=files.filter(f=>['image','video'].includes(f.kind))
  const docs=files.filter(f=>!media.includes(f))
  const links=messages.flatMap(m=>m.text?.match(URL_RE)||[])
@@ -270,17 +277,22 @@ function Gallery({id,back}:{id:string;back:()=>void}){
  const src=useFileUrl(i>=0?photo:null).data
  const start=useRef(0)
  const icons=[RiImageLine,RiFolderLine,RiLinkM],Icon=icons[tab]
- return <section className="absolute inset-0 z-30 flex flex-col bg-[#141414] text-white">
- <header className="relative flex h-14 shrink-0 items-center justify-center gap-7 bg-black">
+ const y=useRef(0)
+ return <section onTouchStart={e=>{e.stopPropagation();if(!photo){start.current=e.touches[0].clientX;y.current=e.touches[0].clientY}}} onTouchEnd={e=>{const t=e.changedTouches[0];e.stopPropagation()
+ const dx=t.clientX-start.current
+ if(photo||Math.abs(dx)<Math.max(45,Math.abs(t.clientY-y.current)*1.5))return
+ if(dx>0&&tab===0&&start.current<32)back()
+ else set(Math.min(2,Math.max(0,tab-Math.sign(dx))))}} className="absolute inset-0 z-30 flex flex-col bg-surface text-text">
+ <header className="relative flex h-14 shrink-0 items-center justify-center gap-7 bg-surface">
  <button aria-label="Назад" className="absolute left-4" onClick={back}><RiArrowLeftSLine className="size-7"/></button>
- {icons.map((I,j)=><button key={j} aria-label={['Медиа','Документы','Ссылки'][j]} onClick={()=>set(j)} className={'border-b-2 p-2 '+(j===tab?'border-white':'border-transparent opacity-50')}><I/></button>)}
+ {icons.map((I,j)=><button key={j} aria-label={['Медиа','Документы','Ссылки'][j]} onClick={()=>set(j)} className={'p-2 '+(j===tab?'text-primary':'opacity-50')}><I/></button>)}
  </header>
- {q.isLoading?<Spinner/>:![media,docs,links][tab].length?<div className="m-auto px-6 text-center"><Icon className="mx-auto mb-7 size-24 rounded-full bg-white/10 p-6"/><h3 className="text-lg font-semibold">Нет {['медиафайлов','документов','ссылок'][tab]}</h3><p className="mt-2 text-white/60">{tab===2?'Отправьте ссылку в чате':'Нажмите на скрепку в чате, чтобы поделиться '+(tab?'файлом':'фото и видео')}</p></div>:
+ {q.isLoading?<Spinner/>:![media,docs,links][tab].length?<div className="m-auto px-6 text-center"><Icon className="mx-auto mb-7 size-24 rounded-full bg-primary/10 text-primary p-6"/><h3 className="text-lg font-semibold">Нет {['медиафайлов','документов','ссылок'][tab]}</h3><p className="mt-2 text-text-secondary">{tab===2?'Отправьте ссылку в чате':'Нажмите на скрепку в чате, чтобы поделиться '+(tab?'файлом':'фото и видео')}</p></div>:
  <div className="scroll-area min-h-0 flex-1">
  {tab===0?<div className="grid grid-cols-3 gap-0.5">{media.map((f,j)=><Thumb key={j} fileId={f.id} video={f.kind==='video'} onClick={()=>view(f.id)}/>)}</div>:
- tab===1?docs.map((f,j)=><DocumentRow key={j} file={f}/>):links.map((l,j)=><a className="block break-all border-b border-white/10 p-5 text-blue-300" key={j} href={l} target="_blank" rel="noopener noreferrer">{l}</a>)}
+ tab===1?docs.map((f,j)=><DocumentRow key={j} file={f}/>):links.map((l,j)=><a className="block break-all border-b border-border p-5 text-primary" key={j} href={l} target="_blank" rel="noopener noreferrer">{l}</a>)}
  </div>}
- {i>=0&&<div data-photo-view="" className="absolute inset-0 flex items-center justify-center bg-black" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const d=start.current-e.changedTouches[0].clientX;if(media[i]?.kind==="video"&&Math.abs(d)>50)view(media[i+Math.sign(d)]?.id||photo)}}>
+ {i>=0&&<div data-photo-view="" className="absolute inset-0 flex items-center justify-center bg-black text-white" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const d=start.current-e.changedTouches[0].clientX;if(media[i]?.kind==="video"&&Math.abs(d)>50)view(media[i+Math.sign(d)]?.id||photo)}}>
  {src&&(media[i].kind==='video'?<video controls playsInline src={src} className="max-h-full w-full"/>:<PhotoZoom close={()=>view(null)} key={photo} src={src} go={d=>view(media[i+d]?.id||photo)}/>)}
  <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-black/60 p-3">
  <button onClick={()=>view(null)} aria-label="Закрыть"><RiArrowLeftSLine/></button>
@@ -290,5 +302,5 @@ function Gallery({id,back}:{id:string;back:()=>void}){
 }
 function DocumentRow({file}:any){
  const url=useFileUrl(file.id).data
- return <div className="border-b border-white/10 p-4"><a className="block truncate" download={file.filename} href={url}><RiFileLine className="mr-3 inline"/>{file.filename}</a>{file.kind==='audio'&&url&&<audio controls src={url}/>}</div>
+ return <div className="border-b border-border p-4"><a className="block truncate" download={file.filename} href={url}><RiFileLine className="mr-3 inline"/>{file.filename}</a>{file.kind==='audio'&&url&&<audio controls src={url}/>}</div>
 }

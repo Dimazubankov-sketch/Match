@@ -1,3 +1,4 @@
+import {highlighted} from "./mentions"
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -17,16 +18,17 @@ import {
   RiVolumeMuteLine,
   RiVolumeUpLine,
 } from "@remixicon/react";
-import { VIBEX_MESSAGE_MAX, VIBEX_POST_IMAGE_TYPES, VIBEX_POST_VIDEO_TYPES, VIBEX_STORY_REACTIONS, type VibexStoryDto, type VibexStoryGroupDto } from "@voidex/shared";
+import { VIBEX_MESSAGE_MAX, VIBEX_STORY_REACTIONS, type VibexStoryDto, type VibexStoryGroupDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
 import { errorMessage } from "@/lib/errors";
 import { formatRelative, useLanguage, useT } from "@/lib/i18n";
 import { Button, EmptyState, Spinner } from "@/ui/controls";
 import { ConfirmDialog, Sheet, toast } from "@/ui/overlays";
-import { AttachSourceSheet } from "@/os/share/attach-source";
+
 import { useVibexSelf } from "./vibex-session";
-import { checkVibexFile, deleteStory, markStoryViewed, publishStory, reactToStory, replyToStory, useFileUrl, useStories, useStoryArchive, useStoryGroup, useStoryViewers } from "./data";
+import {RiDownloadLine} from "@remixicon/react"
+import { useVibexMe,deleteStory, markStoryViewed, reactToStory, replyToStory, useFileUrl, useStories, useStoryArchive, useStoryGroup, useStoryViewers } from "./data";
 
 /** A photo stays this long on screen; a video plays to its end. */
 const PHOTO_MS = 5000;
@@ -209,146 +211,7 @@ export function StoriesStrip({ groups, onOpen, onCreate }: { groups: VibexStoryG
   );
 }
 
-// ---------------------------------------------------------------- composer
-
-/**
- * New story: pick a photo / video (VOIDEX Media or the device), see it,
- * publish. Nothing is uploaded before «Опубликовать».
- */
-export function StoryComposer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const t = useT();
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The device picker is open (the chooser sheet has closed itself, the composer has not).
-  const [picking, setPicking] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const pickingRef = useRef(false);
-  const fileRef = useRef<File | null>(null);
-  pickingRef.current = picking;
-  fileRef.current = file;
-  const choose = open && !file && !picking;
-  useEffect(() => {
-    if (!file) return setUrl(null);
-    const u = URL.createObjectURL(file);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
-  useEffect(() => {
-    if (!open) {
-      setFile(null);
-      setPicking(false);
-    }
-  }, [open]);
-  // A cancelled device picker closes the composer too.
-  useEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    const cancel = () => {
-      setPicking(false);
-      onClose();
-    };
-    el.addEventListener("cancel", cancel);
-    return () => el.removeEventListener("cancel", cancel);
-  }, [onClose]);
-  const close = () => {
-    setFile(null);
-    setPicking(false);
-    onClose();
-  };
-  const take = (f: File | undefined) => {
-    setPicking(false);
-    if (!f) return close();
-    const bad = checkVibexFile(f, "story");
-    if (bad) {
-      toast({ title: t(`error.${bad}`), body: f.name, tone: "danger" });
-      return close();
-    }
-    setFile(f);
-  };
-  const publish = async () => {
-    if (!file) return;
-    setBusy(true);
-    try {
-      await publishStory(file);
-      toast({ title: t("vibex.stories.published") });
-      close();
-    } catch (e) {
-      toast({ title: errorMessage(t, e), tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const video = !!file && file.type.startsWith("video/");
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        className="hidden"
-        accept={[...VIBEX_POST_IMAGE_TYPES, ...VIBEX_POST_VIDEO_TYPES].join(",")}
-        onChange={(e) => {
-          take(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-        data-testid="story-file"
-      />
-      <AttachSourceSheet
-        open={choose}
-        // The sheet closes itself before handing over to the device picker: only a plain close ends the composer.
-        onClose={() => window.setTimeout(() => !pickingRef.current && !fileRef.current && close(), 0)}
-        sources={["media", "device"]}
-        onDevice={() => {
-          pickingRef.current = true;
-          setPicking(true);
-          input.current?.click();
-        }}
-        onPick={(f) => {
-          fileRef.current = f[0] ?? null;
-          take(f[0]);
-        }}
-        max={1}
-        testId="story-source"
-      />
-      {createPortal(
-        <AnimatePresence>
-          {open && file && url && (
-            <motion.div
-              className="fixed inset-0 z-[270] flex flex-col bg-black"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("vibex.stories.new")}
-              data-testid="story-preview"
-            >
-              <div className="relative min-h-0 flex-1">
-                {video ? (
-                  <video src={url} className="absolute inset-0 size-full object-contain" autoPlay muted loop playsInline />
-                ) : (
-                  <img src={url} alt="" className="absolute inset-0 size-full object-contain" />
-                )}
-                <button type="button" onClick={close} aria-label={t("common.close")} className="absolute left-3 top-[max(var(--safe-top),12px)] flex size-11 items-center justify-center rounded-full bg-white/15 text-white">
-                  <RiCloseLine className="size-6" />
-                </button>
-              </div>
-              <div className="flex items-center justify-between gap-3 px-4 pb-[max(var(--safe-bottom),16px)] pt-3">
-                <button type="button" onClick={() => setFile(null)} className="h-11 rounded-full bg-white/15 px-5 text-[15px] font-medium text-white">
-                  {t("vibex.stories.another")}
-                </button>
-                <Button onClick={publish} loading={busy} data-testid="story-publish">
-                  {t("vibex.stories.publish")}
-                </Button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
-    </>
-  );
-}
+export {StoryComposer} from "./story-studio"
 
 // ------------------------------------------------------------------ viewer
 
@@ -379,12 +242,13 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
   const reduced = useReducedMotion();
   // The groups as they were when the viewer opened (marking "seen" must not reorder under the finger);
   // a story I delete leaves this list at once.
+  const pro=useVibexMe().data?.person.premium
   const [list, setList] = useState(groups);
   const [gi, setGi] = useState(() => Math.max(0, list.findIndex((g) => g.person.id === startPerson)));
   const group = list[gi];
   const [si, setSi] = useState(() => {
     const g = list[gi];
-    const firstUnseen = g ? g.stories.findIndex((s) => !s.seen) : -1;
+    const firstUnseen = g ? g.stories.findIndex((s) => !s.seen&&(!s.ad||s.mine)) : -1;
     return firstUnseen >= 0 ? firstUnseen : 0;
   });
   const story = group?.stories[si];
@@ -398,9 +262,10 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
   const [viewers, setViewers] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  const { data: overlay } = useFileUrl(story?.overlay?.id??null);
   const { data: src } = useFileUrl(story?.file.id ?? null);
   // Anything on top of the story (or a finger holding it) stops its clock.
-  const stopped = paused || held || typing || viewers || deleting;
+  const stopped = paused || held || typing || viewers || deleting || !!story?.overlay&&!overlay;
 
   const nextStory = useCallback(() => {
     if (!group) return;
@@ -421,12 +286,18 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
       if (video.current) video.current.currentTime = 0;
     }
   };
-  const nextPerson = () => (gi < list.length - 1 ? (setGi(gi + 1), setSi(0)) : onClose());
+  const nextPerson = () => {
+    const next=group?.stories[si+1]
+    if(next?.ad&&!next.mine)return nextStory()
+    if(gi+1>=list.length)return onClose()
+    setGi(gi+1);setSi(0)
+  }
   const prevPerson = () => gi > 0 && (setGi(gi - 1), setSi(0));
 
   // Seen as soon as it is on screen; a new story starts playing.
   useEffect(() => {
     if (story) markStoryViewed(story);
+    setViewers(false)
     setProgress(0);
     setPaused(false);
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -554,7 +425,7 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
       transition={{ duration: reduced ? 0 : 0.2 }}
       role="dialog"
       aria-modal="true"
-      aria-label={t("vibex.stories.of", { name: group.person.name })}
+      aria-label={t("vibex.stories.of", { name: story.owner.name })}
       data-testid="story-viewer"
       data-story-id={story.id}
       data-paused={stopped || undefined}
@@ -570,14 +441,15 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
       >
         {/* The story itself */}
         <div className="absolute inset-0 flex items-center justify-center bg-black">
-          {!src ? (
+          <div className={story.studio?"story-frame":"size-full"} style={{display:"grid",placeItems:"center"}}>
+          {!src || (story.overlay&&!overlay) ? (
             <Spinner className="text-white" />
           ) : story.kind === "video" ? (
             <video
               ref={video}
               key={story.id}
               src={src}
-              className="size-full object-contain"
+              className={story.studio?"size-full object-cover":"size-full object-contain"}
               autoPlay
               playsInline
               muted={muted}
@@ -590,8 +462,11 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
               data-testid="story-video"
             />
           ) : (
-            <img src={src} alt="" className="size-full object-contain" draggable={false} data-testid="story-image" />
+            <img src={src} alt="" className={story.studio?"size-full object-cover":"size-full object-contain"} draggable={false} data-testid="story-image" />
           )}
+          {overlay&&<img className="pointer-events-none absolute inset-0 size-full" alt="" src={overlay}/>}
+          {story.caption&&<div className="story-subtitle">{highlighted(story.caption)}</div>}
+          </div>
         </div>
         {/* Paused: a quiet sign in the middle (taps go through it) */}
         <AnimatePresence>
@@ -613,17 +488,18 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
         <div className="relative z-10 bg-gradient-to-b from-black/55 to-transparent px-3 pb-6 pt-[max(var(--safe-top),10px)]">
           <div className="flex gap-1" aria-hidden>
             {group.stories.map((s, i) => (
-              <span key={s.id} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/35">
+              <span key={s.id+i} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/35">
                 <span className="block h-full bg-white" style={{ width: `${i < si ? 100 : i > si ? 0 : Math.round(progress * 100)}%` }} />
               </span>
             ))}
           </div>
           <div className="mt-2.5 flex items-center gap-2.5 text-white">
-            <Avatar name={group.person.name} userId={group.person.id} version={group.person.avatarVersion} size={34} />
+            <Avatar name={story.owner.name} userId={story.owner.id} version={story.owner.avatarVersion} size={34} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14.5px] font-semibold">{group.mine ? t("vibex.stories.mine") : group.person.name}</span>
-              <span className="block text-[12px] text-white/75">{formatRelative(story.createdAt, lang)}</span>
+              <span className="block truncate text-[14.5px] font-semibold">{story.mine ? t("vibex.stories.mine") : story.owner.name}</span>
+              <span className="block text-[12px] text-white/75">{story.ad&&"Реклама · "}{formatRelative(story.createdAt, lang)}</span>
             </span>
+            {pro&&src&&<SaveStory story={story} src={src}/>}
             {story.kind === "video" && (
               <button type="button" onClick={() => setMuted((m) => !m)} aria-label={t(muted ? "vibex.stories.unmute" : "vibex.stories.mute")} className="flex size-10 items-center justify-center rounded-full hover:bg-white/15">
                 {muted ? <RiVolumeMuteLine className="size-5" /> : <RiVolumeUpLine className="size-5" />}
@@ -644,9 +520,10 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
         <button type="button" onClick={nextStory} className="sr-only" aria-label={t("vibex.stories.next")} data-testid="story-next">
           <RiArrowRightSLine />
         </button>
-        {group.mine ? (
+        {story.link&&/^https?:\/\//i.test(story.link)&&<a href={story.link} data-story-ui target="_blank" rel="noopener noreferrer nofollow" className="absolute inset-x-4 top-24 z-20 mx-auto w-fit max-w-[86%] truncate rounded-full bg-white/95 px-4 py-2 text-sm font-semibold text-violet-700 shadow-lg">{new URL(story.link).hostname} ↗</a>}
+        {story.mine ? (
           <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 bg-gradient-to-t from-black/60 to-transparent px-4 pb-[max(var(--safe-bottom),14px)] pt-8 text-white" data-story-ui>
-            <button
+            {(pro||!story.archived&&Date.parse(story.expiresAt)>Date.now())&&<button
               type="button"
               onClick={() => setViewers(true)}
               className="flex h-10 items-center gap-3 rounded-full bg-white/15 px-3.5 text-[14px]"
@@ -661,7 +538,7 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
                   <RiHeart3Fill className="size-[17px] text-[#ff4d6d]" /> <span data-testid="story-reactions-count">{live?.reactions ?? story.reactions}</span>
                 </span>
               )}
-            </button>
+            </button>}
             <span className="flex-1" />
             <button type="button" onClick={onArchive} aria-label={t("vibex.stories.archive")} title={t("vibex.stories.archive")} className="flex size-10 items-center justify-center rounded-full bg-white/15" data-testid="story-open-archive">
               <RiArchiveLine className="size-5" />
@@ -671,10 +548,10 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
             </button>
           </div>
         ) : (
-          <ReplyBar story={live ?? story} owner={group.person.firstName || group.person.name} onTyping={setTyping} />
+          <ReplyBar story={live ?? story} owner={story.owner.firstName || story.owner.name} onTyping={setTyping} />
         )}
       </div>
-      {group.mine && <ViewersSheet story={viewers ? (live ?? story) : null} onClose={() => setViewers(false)} />}
+      {story.mine && <ViewersSheet story={viewers ? (live ?? story) : null} onClose={() => setViewers(false)} />}
       <ConfirmDialog
         open={deleting}
         top
@@ -886,11 +763,26 @@ export function StoryArchive({ open, onClose }: { open: boolean; onClose: () => 
 
 function ArchiveTile({ story, onOpen }: { story: VibexStoryDto; onOpen: () => void }) {
   const lang = useLanguage();
+  const { data: overlay } = useFileUrl(story?.overlay?.id??null);
   const { data: src } = useFileUrl(story.file.id);
   return (
     <button type="button" onClick={onOpen} className="relative aspect-[9/14] overflow-hidden rounded-xl bg-surface-secondary" data-testid="archive-story">
       {src && (story.kind === "video" ? <video src={src} muted playsInline preload="metadata" className="size-full object-cover" /> : <img src={src} alt="" className="size-full object-cover" />)}
-      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 pb-1.5 pt-4 text-left text-[11.5px] text-white">{formatRelative(story.createdAt, lang)}</span>
+      {overlay&&<img className="absolute inset-0 size-full object-cover" alt="" src={overlay}/>}
+      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 pb-1.5 pt-4 text-left text-[11.5px] text-white">{story.ad&&"Реклама · "}{formatRelative(story.createdAt, lang)}</span>
     </button>
   );
+}
+
+function SaveStory({story,src}:{story:VibexStoryDto;src:string}){
+ async function save(){
+  const blob=await fetch(src).then(r=>r.blob())
+  const file=new File([blob],story.file.filename||('Match.'+(story.kind==='video'?'mp4':'jpg')),{type:blob.type})
+  if(navigator.canShare?.({files:[file]})){
+   try{await navigator.share({files:[file]});return}catch(e){if((e as Error).name==='AbortError')return}
+  }
+  const a=document.createElement('a')
+  a.href=src;a.download=file.name;a.click()
+ }
+ return <button type="button" aria-label="Сохранить в галерею" className="p-2" onClick={()=>void save()}><RiDownloadLine size={21}/></button>
 }

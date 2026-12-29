@@ -10,11 +10,13 @@ export type VibexSection = "feed" | "chats" | "people" | "activity" | "me" | "hi
 export type VibexPage = { kind: "chat"; id: string } | { kind: "person"; id: string } | { kind: "post"; id: string };
 
 export interface VibexUiState {
+  previous: VibexSection;
   section: VibexSection;
   /** Desktop: the chat open next to the list. Phones: the chat page. */
   chatId: string | null;
   stack: VibexPage[];
   historyKind: HistoryKind;
+  premium:boolean;showPremium:(open:boolean)=>void;
   articles:boolean;showArticles:(open:boolean)=>void;
   composing: boolean;
   sharing: VibexPostDto | null;
@@ -28,7 +30,7 @@ export interface VibexUiState {
   /** Step 2.13: the publications viewer (a person's publications as a feed, from this one on). */
   publication: { userId: string; postId: string; title: string } | null;
   openPublication: (p: { userId: string; postId: string; title: string } | null) => void;
-  /** Step 2.9: playback speed of expanded video circles — kept while this Vibex window lives (a new window starts at 1x). */
+  /** Step 2.9: shared playback speed for voice notes and video circles on this device. */
   circleSpeed: number;
   setCircleSpeed: (speed: number) => void;
   go: (s: VibexSection) => void;
@@ -44,11 +46,13 @@ export interface VibexUiState {
 
 /** UI state of one Vibex window (each window instance gets its own store). */
 export function createVibexStore() {
-  return createStore<VibexUiState>((set) => ({
+  return createStore<VibexUiState>((set,get) => ({
+    previous:"feed",
     section: "feed",
     chatId: null,
     stack: [],
     historyKind: "liked",
+    premium:false,showPremium:premium=>set({premium}),
     articles:false,showArticles:articles=>set({articles}),
     composing: false,
     sharing: null,
@@ -58,8 +62,8 @@ export function createVibexStore() {
     setChatEditing: (chatEditing) => set({ chatEditing }),
     publication: null,
     openPublication: (publication) => set({ publication }),
-    circleSpeed: 1,
-    setCircleSpeed: (circleSpeed) => set({ circleSpeed }),
+    circleSpeed: (()=>{try{const v=Number(localStorage.getItem("match.speed"));return [1.5,2].includes(v)?v:1}catch{return 1}})(),
+    setCircleSpeed: (circleSpeed) => {set({circleSpeed});try{localStorage.setItem("match.speed",String(circleSpeed))}catch{}},
     // Step 2.9: "Закладки" live inside "История" (its second tab).
     go: (section) =>
       set(
@@ -75,6 +79,7 @@ export function createVibexStore() {
               chatEditing: false,
             }
           : {
+              previous:section==="settings" && get().section!=="settings"?get().section:get().previous,
               section,
               stack: [],
               chatId: null,

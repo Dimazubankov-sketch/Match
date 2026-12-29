@@ -1,9 +1,9 @@
 import {PhotoZoom} from "./photo-zoom"
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine, RiDownload2Line, RiFileLine, RiFileTextLine, RiFileZipLine, RiFilmLine, RiFolderOpenLine, RiMusic2Line, RiPlayFill, RiVolumeMuteFill, RiVolumeUpFill } from "@remixicon/react";
-import { wrapIndex, type VibexFileDto } from "@voidex/shared";
+import { type VibexFileDto } from "@voidex/shared";
 import { cx } from "@/lib/cx";
 import { errorMessage } from "@/lib/errors";
 import { useLanguage, useT } from "@/lib/i18n";
@@ -196,7 +196,7 @@ export function PostVideo({ file, onOpen, autoplay, style, className }: { file: 
     const el = box.current;
     const v = video.current;
     if (!el || !v || !src) return;
-    if (!autoplay) return;
+    if (!autoplay) { v.pause(); return; }
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e) return;
@@ -284,13 +284,7 @@ export function PostVideo({ file, onOpen, autoplay, style, className }: { file: 
   );
 }
 
-/**
- * A post's pictures / videos. One: in its own shape (F1). Several (F2): a carousel — 1 → 2 → 3 → 1 …
- * and back — swiped with a finger or dragged with the mouse (arrows on hover, ← → keys). All slides
- * share the first one's frame, so nothing jumps while going through them. Only three slides exist in
- * the page at any time. A tap opens the viewer (the whole file) on that item.
- */
-export function MediaGrid({ media, className, actions }: { actions?: React.ReactNode; media: VibexFileDto[]; className?: string }) {
+export function MediaGrid({ media, className, actions }: { media: VibexFileDto[]; className?: string; actions?: React.ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   const autoplay = useVibexMe().data?.settings.media.autoplay ?? true;
   const items = media.filter((m) => m.kind === "image" || m.kind === "video");
@@ -308,125 +302,42 @@ export function MediaGrid({ media, className, actions }: { actions?: React.React
           )}
         </div>
       ) : (
-        <MediaCarousel items={items} onOpen={setOpen} autoplay={autoplay} className={className} shape={shape} />
+        <MediaCarousel items={items} onOpen={setOpen} autoplay={autoplay && open===null} className={className} />
       )}
-      <Lightbox actions={actions} files={items} index={open} onIndex={setOpen} />
+      <Lightbox files={items} index={open} onIndex={setOpen} actions={actions} />
     </>
   );
 }
 
-const SLIDE_EASE = [0.22, 1, 0.36, 1] as const;
+function MediaCarousel({items,onOpen,autoplay,className}:{items:VibexFileDto[],onOpen:(i:number)=>void,autoplay:boolean,className?:string}){
+ const strip=useRef<HTMLDivElement>(null)
+ const drag=useRef({start:0,x:0,moved:false})
+ const t=useT()
+ const move=(direction:number)=>strip.current?.scrollBy({left:direction*strip.current.clientWidth*.78,behavior:"smooth"})
+ return <div className={cx("post-reel",className)} data-gesture-owner="album" data-testid="vibex-media">
+  <div ref={strip} className="reel-strip" tabIndex={0} aria-label="Медиа публикации"
+   onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();move(e.key==="ArrowLeft"?-1:1)}}}
+   onPointerDown={e=>{drag.current={start:e.currentTarget.scrollLeft,x:e.clientX,moved:false}}}
+   onPointerMove={e=>{
+    if(e.pointerType!=="mouse"||e.buttons!==1)return
+    const d=drag.current,dx=e.clientX-d.x
+    if(Math.abs(dx)>5||d.moved){e.currentTarget.setPointerCapture(e.pointerId);d.moved=true;e.currentTarget.scrollLeft=d.start-dx}
+   }}
+   onClickCapture={e=>{if(drag.current.moved&&e.detail){e.preventDefault();e.stopPropagation()}}}>
+   {items.map((file,i)=><div key={file.id} style={{aspectRatio:Math.max(.44,Math.min(1.5,ratios.get(file.id)??.68))}}>
+    {file.kind==="video"?<PostVideo file={file} autoplay={autoplay} className="size-full" onOpen={()=>onOpen(i)}/>:<VibexImage file={file} className="size-full" onClick={()=>onOpen(i)}/>}
+   </div>)}
+  </div>
+  <button aria-label={t("vibex.media.previous")} onClick={()=>move(-1)}><RiArrowLeftSLine/></button>
+  <button aria-label={t("vibex.media.next")} onClick={()=>move(1)}><RiArrowRightSLine/></button>
+ </div>
+}
 
-function MediaCarousel({ items, onOpen, autoplay, className, shape }: { items: VibexFileDto[]; onOpen: (i: number) => void; autoplay: boolean; className?: string; shape: MediaShape }) {
-  const t = useT();
-  const n = items.length;
-  const [index, setIndex] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const busy = useRef(false);
-  const dragged = useRef(false);
-  // The counter shows while going through the photos, then fades (the dots stay).
-  const [counter, setCounter] = useState(false);
-  const counterTimer = useRef<number | undefined>(undefined);
-  const flashCounter = () => {
-    setCounter(true);
-    window.clearTimeout(counterTimer.current);
-    counterTimer.current = window.setTimeout(() => setCounter(false), 1400);
-  };
-  useEffect(() => () => window.clearTimeout(counterTimer.current), []);
-  const width = () => box.current?.clientWidth ?? 1;
-  /** Slides one step (−1 back, +1 forward) and wraps the index; the three slides are re-used. */
-  const step = (dir: -1 | 1) => {
-    if (busy.current) return;
-    busy.current = true;
-    flashCounter();
-    void animate(x, -dir * width(), { duration: 0.3, ease: SLIDE_EASE }).then(() => {
-      setIndex((i) => wrapIndex(i + dir, n));
-      x.set(0);
-      busy.current = false;
-    });
-  };
-  const slide = (offset: -1 | 0 | 1) => {
-    const f = items[wrapIndex(index + offset, n)]!;
-    const open = () => !dragged.current && onOpen(wrapIndex(index + offset, n));
-    return (
-      <div key={`${offset}:${f.id}`} className="absolute inset-0" style={{ left: `${offset * 100}%` }} aria-hidden={offset !== 0} data-slide={offset}>
-        {f.kind === "video" ? <PostVideo file={f} className="size-full" autoplay={offset === 0 && autoplay} onOpen={open} /> : <VibexImage file={f} className="size-full" onClick={open} />}
-      </div>
-    );
-  };
-  return (
-    <div
-      ref={box}
-      className={cx("group relative touch-pan-y select-none overflow-hidden rounded-2xl bg-surface-secondary", className)}
-      style={frameStyle(shape, true)}
-      role="region"
-      aria-roledescription="carousel"
-      aria-label={t("vibex.media.carousel", { n })}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight") step(1);
-        else if (e.key === "ArrowLeft") step(-1);
-        else return;
-        e.preventDefault();
-      }}
-      data-testid="vibex-media"
-      data-carousel
-      data-gesture-owner
-      data-index={index}
-      data-shape={shape}
-    >
-      <motion.div
-        className="absolute inset-0"
-        style={{ x }}
-        onPanStart={() => {
-          dragged.current = true;
-          flashCounter();
-        }}
-        onPan={(_, info) => {
-          if (!busy.current) x.set(info.offset.x);
-        }}
-        onPanEnd={(_, info) => {
-          window.setTimeout(() => (dragged.current = false), 0);
-          if (busy.current) return;
-          const w = width();
-          if (info.offset.x < -w * 0.18 || info.velocity.x < -450) step(1);
-          else if (info.offset.x > w * 0.18 || info.velocity.x > 450) step(-1);
-          else void animate(x, 0, { duration: 0.24, ease: SLIDE_EASE });
-        }}
-      >
-        {slide(-1)}
-        {slide(0)}
-        {slide(1)}
-      </motion.div>
-      <span
-        className={cx("pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-black/45 px-2 py-0.5 text-[12px] font-medium tabular-nums text-white transition-opacity duration-300", counter ? "opacity-100" : "opacity-0")}
-        data-testid="carousel-counter"
-      >
-        {index + 1} / {n}
-      </span>
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center gap-1.5" aria-hidden data-testid="carousel-dots">
-        {items.map((m, i) => (
-          <span key={m.id} className={cx("h-1.5 rounded-full transition-all duration-300", i === index ? "w-3.5 bg-white" : "w-1.5 bg-white/55")} />
-        ))}
-      </div>
-      {(["prev", "next"] as const).map((k) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => step(k === "next" ? 1 : -1)}
-          aria-label={t(k === "next" ? "vibex.media.next" : "vibex.media.previous")}
-          className={cx(
-            "absolute top-1/2 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex",
-            k === "next" ? "right-2.5" : "left-2.5",
-          )}
-          data-testid={`carousel-${k}`}
-        >
-          {k === "next" ? <RiArrowRightSLine className="size-6" /> : <RiArrowLeftSLine className="size-6" />}
-        </button>
-      ))}
-    </div>
-  );
+function Neighbor({file,side}:{file:VibexFileDto,side:number}){
+ const {data:src}=useFileUrl(file.id)
+ if(!src)return null
+ const style={left:(side*101)+"%"}
+ return file.kind==="video"?<video className="viewer-neighbor" muted playsInline preload="metadata" src={src} style={style}/>:<img alt="" className="viewer-neighbor" src={src} style={style}/>
 }
 
 /** Step 2.9: a post's Files attachments (download / open in Files), under its media. */
@@ -486,15 +397,15 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
           data-testid="vibex-lightbox" data-gesture-owner="viewer" data-zoomable={file.kind==="image"||undefined} data-album={!!actions||undefined}
           data-index={index}
         >
-          {actions&&file.kind==="image"&&src&&<img src={src} alt="" className="absolute size-full scale-125 object-cover opacity-40 blur-3xl"/>}
+          {actions&&file.kind==="image"&&src&&<img className="viewer-haze" alt="" src={src}/>}
           <motion.div
             key={file.id}
             className="flex max-h-[88dvh] max-w-[94vw] touch-pan-y items-center justify-center"
-            initial={{ scale: 0.97, opacity: 0 }}
+            initial={{ scale: 0.995, opacity: .85 }}
             animate={{ scale: 1, opacity: 1 }}
             drag={files.length > 1 && file.kind!=="image" ? "x" : false}
             dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.6}
+            dragElastic={.95}
             onDragEnd={(_, info) => {
               if (info.offset.x < -80 || info.velocity.x < -500) go(1);
               else if (info.offset.x > 80 || info.velocity.x > 500) go(-1);
@@ -502,6 +413,7 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
             onClick={(e) => e.stopPropagation()}
             data-testid="vibex-lightbox-item"
           >
+            {actions&&[-1,1].map(side=>files[index!+side]&&<Neighbor key={side} side={side} file={files[index!+side]!}/>)}
             {!src ? (
               <Spinner className="text-white" />
             ) : file.kind === "video" ? (
@@ -525,14 +437,17 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
               <RiCloseLine className="size-6" />
             </button>
           </div>
-          {actions&&<div className="photo-actions" onClick={e=>{e.stopPropagation();if((e.target as Element).closest('[data-testid=post-share],[data-testid=post-comment]'))onIndex(null)}}>{actions}</div>}
-          {(files.length>1||actions) && (
+          {actions&&<div className="album-actions" onClick={e=>{
+            e.stopPropagation()
+            if((e.target as Element).closest('[data-testid=post-share],[data-testid=post-comment]'))onIndex(null)
+          }}>{actions}</div>}
+          {(files.length > 1 || actions) && (
             <>
-              <span className="photo-number absolute bottom-[max(var(--safe-bottom),16px)] rounded-full bg-white/12 px-3 py-1 text-[13px] text-white/85">
+              <span className="viewer-count absolute bottom-[max(var(--safe-bottom),16px)] rounded-full bg-white/12 px-3 py-1 text-[13px] text-white/85">
                 {index! + 1} / {files.length}
               </span>
               <button
-                className="pressable absolute left-3 hidden size-11 items-center justify-center rounded-full bg-white/12 text-white disabled:opacity-30 sm:flex"
+                className="pressable absolute left-3 disabled:invisible hidden size-11 items-center justify-center rounded-full bg-white/12 text-white disabled:opacity-30 sm:flex"
                 aria-label={t("vibex.media.previous")}
                 disabled={index === 0}
                 onClick={(e) => {
@@ -544,7 +459,7 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
                 <RiArrowLeftSLine className="size-7" />
               </button>
               <button
-                className="pressable absolute right-3 hidden size-11 items-center justify-center rounded-full bg-white/12 text-white disabled:opacity-30 sm:flex"
+                className="pressable absolute right-3 disabled:invisible hidden size-11 items-center justify-center rounded-full bg-white/12 text-white disabled:opacity-30 sm:flex"
                 aria-label={t("vibex.media.next")}
                 disabled={index === files.length - 1}
                 onClick={(e) => {

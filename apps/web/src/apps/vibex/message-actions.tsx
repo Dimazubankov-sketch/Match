@@ -1,3 +1,6 @@
+import {api} from "@/lib/api"
+import {queryClient} from "@/lib/query"
+import {vk} from "./data"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
@@ -29,6 +32,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 export interface MessageMenuState {
   msg: VibexMessageDto;
   anchor: DOMRect;
+  element:HTMLElement;
   /** PC's hover delete button: open straight on the «у себя / у всех» choice. */
   deleting?: boolean;
 }
@@ -69,7 +73,24 @@ export function MessageMenu({
   const del = useDeleteMessages(chat.id);
   const [deleting, setDeleting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<any>(null)
+  const copy=useRef<HTMLDivElement>(null)
+  useLayoutEffect(()=>{
+    if(!state||!copy.current)return
+    const clone=state.element.cloneNode(true) as HTMLElement
+    clone.style.cssText="width:100%;max-width:none;opacity:1"
+    clone.querySelectorAll("video").forEach((v,i)=>{
+      const original=state.element.querySelectorAll("video")[i]
+      if(!original?.videoWidth)return
+      const still=document.createElement("canvas")
+      still.width=original.videoWidth;still.height=original.videoHeight
+      still.className=v.className
+      still.style.cssText=v.style.cssText
+      still.getContext("2d")?.drawImage(original,0,0)
+      v.replaceWith(still)
+    })
+    copy.current.replaceChildren(clone)
+  },[state,!!pos])
   useEffect(() => setDeleting(!!state?.deleting), [state]);
 
   useEffect(() => {
@@ -86,10 +107,11 @@ export function MessageMenu({
     // Layout size (not the on-screen box: the menu is still scaling in).
     const m = { width: menu.current.offsetWidth, height: menu.current.offsetHeight };
     const a = state.anchor;
-    const below = a.bottom - h.top + 8;
-    const top = below + m.height <= h.height - 8 ? below : Math.max(8, a.top - h.top - m.height - 8);
-    const left = state.msg.mine ? a.right - h.left - m.width : a.left - h.left;
-    setPos({ top, left: Math.max(8, Math.min(h.width - m.width - 8, left)) });
+    const room=deleting||state.deleting?12:62
+    const height=Math.min(a.height,Math.max(56,h.height-m.height-room-30))
+    const y=Math.max(room,Math.min(a.top-h.top-6,h.height-m.height-height-22))
+    const left=state.msg.mine?a.right-h.left-m.width:a.left-h.left
+    setPos({top:y+height+8,left:Math.max(8,Math.min(h.width-m.width-8,left)),y,height,x:a.left-h.left,dy:a.top-h.top-y})
   }, [state, host, deleting]);
 
   const m = state?.msg;
@@ -119,7 +141,7 @@ export function MessageMenu({
       {m && (
         <motion.div
           key="menu"
-          className="absolute inset-0 z-30"
+          className="absolute inset-0 z-30" data-gesture-owner="menu"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -128,28 +150,39 @@ export function MessageMenu({
         >
           {/* The rest of the chat dims; the message itself is lifted above this layer (see Messages). */}
           <button type="button" aria-label={t("common.close")} className="absolute inset-0 bg-black/30" onClick={onClose} data-testid="message-menu-backdrop" />
+          {pos&&<motion.div key={m.id} ref={copy} aria-hidden className="lift-copy"
+            style={{width:state.anchor.width,left:pos?.x,top:pos?.y,maxHeight:pos?.height}}
+            initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={{scale:.97,opacity:0}}
+            transition={{type:"spring",stiffness:420,damping:27}}/>}
+          {!deleting&&!state.deleting&&<motion.div className="reaction-strip" initial={{scale:.55,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:(pos?.y||0)-54,[m.mine?"right":"left"]:10}}>
+            {["🔥","❤️","👍","👏","😂","😮","😢"].map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={async()=>{
+              onClose()
+              try{await api.post("/api/vibex/messages/"+m.id+"/reaction",{emoji});await queryClient.invalidateQueries({queryKey:vk.messages(chat.id)})}
+              catch{toast({title:"Не удалось поставить реакцию",tone:"danger"})}
+            }}>{emoji}</button>)}
+          </motion.div>}
           <motion.div
             ref={menu}
             role="menu"
             aria-label={t("vibex.msg.menu")}
             className="absolute z-40 w-[240px] rounded-[20px] bg-surface p-1.5 shadow-window"
-            style={{ top: pos?.top ?? -9999, left: pos?.left ?? 0 }}
-            initial={{ scale: 0.92, opacity: 0 }}
+            style={{transformOrigin:m.mine?"right top":"left top", top: pos?.top ?? -9999, left: pos?.left ?? 0 }}
+            initial={{ scale: 0.54, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={reduced ? { duration: 0 } : { duration: 0.18, ease: EASE }}
+            transition={reduced ? { duration: 0 } : {type:"spring",stiffness:425,damping:29}}
             data-testid="message-menu"
             data-message-id={m.id}
           >
-            {deleting ? (
+            {deleting || state.deleting ? (
               <div className="flex flex-col" data-testid="msg-delete-choice">
                 {item("delete-me", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForMe"), () => remove("me"), true)}
-                {m.mine && item("delete-all", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
+                {(m.mine||chat.canModerate||(m as any).service) && item("delete-all", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
                 {item("delete-cancel", <RiCloseLine className="size-5" />, t("common.cancel"), () => (state?.deleting ? onClose() : setDeleting(false)))}
               </div>
             ) : (
               <div className="flex flex-col">
                 {item("reply", <RiReplyLine className="size-5" />, t("vibex.chat.reply"), () => (onClose(), onReply(m)))}
-                {m.text &&
+                {!(chat.privacy||chat.group?.noCopy) && m.text &&
                   item("copy", <RiFileCopyLine className="size-5" />, t("vibex.msg.copy"), () => {
                     onClose();
                     void navigator.clipboard?.writeText(m.text).then(
@@ -163,7 +196,7 @@ export function MessageMenu({
                     onClose();
                     (pinned ? removePin : addPin).mutate(m.id, { onError: (e) => toast({ title: errorMessage(t, e), tone: "danger" }) });
                   })}
-                {item("forward", <RiShareForwardLine className="size-5" />, t("vibex.msg.forward"), () => (onClose(), onForward([m.id])))}
+                {!(chat.privacy||chat.group?.noCopy) && item("forward", <RiShareForwardLine className="size-5" />, t("vibex.msg.forward"), () => (onClose(), onForward([m.id])))}
                 {item("delete", <RiDeleteBinLine className="size-5" />, t("vibex.chat.delete"), () => setDeleting(true), true)}
                 {item("select", <RiCheckboxMultipleLine className="size-5" />, t("vibex.msg.select"), () => (onClose(), onSelect(m)))}
               </div>
@@ -194,7 +227,7 @@ export function SelectionBar({
   const t = useT();
   const del = useDeleteMessages(chat.id);
   const [deleting, setDeleting] = useState(false);
-  const allMine = selected.length > 0 && selected.every((m) => m.mine);
+  const allMine = selected.length > 0 && selected.every((m) => m.mine || chat.canModerate);
   const remove = (scope: "me" | "all") =>
     del.mutate(
       { ids: selected.map((m) => m.id), scope },
@@ -225,7 +258,7 @@ export function SelectionBar({
             <button
               type="button"
               onClick={() => onForward(selected.map((m) => m.id))}
-              disabled={!selected.length}
+              disabled={!selected.length || !!(chat.privacy||chat.group?.noCopy)}
               aria-label={t("vibex.msg.forward")}
               title={t("vibex.msg.forward")}
               className="flex size-10 items-center justify-center rounded-full text-primary hover:bg-surface-hover disabled:opacity-40"
