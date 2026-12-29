@@ -121,7 +121,7 @@ function api(s,path,method,h,q,b,browser,country){
   return results(poll)
  }
  const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts'))
- const dto=p=>({ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
+ const dto=p=>({article:p.article,ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
  const list=s.users.filter(x=>x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
  const files=ids=>(ids||[]).map(i=>s.files[i]).filter(Boolean)
  if(area==='me'||area==='activate')return {person:person(u),changeAfter:u.changeAfter,activated:true,settings:u.settings}
@@ -152,7 +152,8 @@ function api(s,path,method,h,q,b,browser,country){
  if(op==='posts'||op==='publications')return page(own.map(dto))
  return profile(x)
  }
- if(area==='files'){if(add){s.files[b.id]=b;return b}if(del)return ok;return {download:s.files[id]?.id||fail()}}
+ if(area==='files'){if(add){if(q.purpose==='post'){s.mediaOwners??={};s.mediaOwners[b.id]=me}
+   s.files[b.id]=b;return b}if(del)return ok;return {download:s.files[id]?.id||fail()}}
  if(area==='feed'||area==='explore')return page(posts.filter(p=>q.mode!=='following'||u.following.includes(p.owner)).map(dto))
  if(area==='search')return {people:list.map(person),posts:posts.filter(p=>matches(p.text)).map(dto),following:u.following}
  if(area==='activity'){
@@ -163,6 +164,38 @@ function api(s,path,method,h,q,b,browser,country){
  if(area==='views'){for(const p of posts)if(b.postIds.includes(p.id))toggle(p.views,me,true);return ok}
  if(area==='history')return page(posts.filter(p=>p[q.kind==='liked'?'likes':'bookmarks'].includes(me)).map(p=>({postId:p.id,at:p.createdAt,post:dto(p)})))
  if(area==='comments'){for(const p of posts)p.comments=p.comments.filter(c=>c.id!==id||c.author.id!==me&&p.owner!==me);return ok}
+ // Only the owning account can look up drafts. Published posts hold a snapshot.
+ const myDrafts=()=>s.articles?.[me]||[]
+ if(area==='articles'){
+  const drafts=myDrafts()
+  if(get)return {drafts,published:posts.filter(p=>p.owner===me&&p.article).map(dto)}
+  if(del&&id){
+   if(!drafts.some(a=>a.id===id))fail(404)
+   s.articles[me]=drafts.filter(a=>a.id!==id)
+   return ok
+  }
+  if(!add||!b||typeof b.id!=='string'||!/^[a-z0-9-]{8,50}$/i.test(b.id)||typeof b.title!=='string'||b.title.length>180||
+    !Array.isArray(b.blocks)||!b.blocks.length||b.blocks.length>150||JSON.stringify(b).length>300000)fail(400)
+  const old=drafts.find(a=>a.id===b.id)
+  if((old?.revision||0)!==b.revision)fail(409)
+  const media=f=>{
+   const file=s.files[f?.id]
+   if(!file||s.mediaOwners?.[file.id]!==me||!['image','video'].includes(file.kind))fail(400)
+   return file
+  }
+  const cover=b.cover?media(b.cover):undefined
+  if(cover&&cover.kind!=='image')fail(400)
+  const blocks=b.blocks.map(o=>{
+   if(!o||!['html','media','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
+   if(o.kind==='media'&&(!Array.isArray(o.files)||!o.files.length||o.files.length>10))fail(400)
+   if(o.kind==='link'&&!/^https?:\/\//i.test(o.text)||o.kind==='post'&&!/^[a-z0-9-]{1,64}$/i.test(o.text))fail(400)
+   return {id:o.id,kind:o.kind,text:o.text,files:o.kind==='media'?o.files.map(media):undefined}
+  })
+  const article={id:b.id,title:b.title,blocks,cover,updatedAt:now(),revision:b.revision+1}
+  s.articles??={}
+  s.articles[me]=[article,...drafts.filter(a=>a.id!==b.id)]
+  return article
+ }
  if(area==='posts'&&op!=='share'){
  if(!id&&add){const p=post(me,b.text||'',files([...(b.mediaIds||[]),...(b.fileIds||[])]));
   p.ai=b.ai===true; p.paid=b.paid===true
@@ -173,6 +206,13 @@ function api(s,path,method,h,q,b,browser,country){
   if(b.poll){
    if(typeof p.text!=='string'||!p.text.trim())fail(400)
    p.poll=makePoll(b.poll,p.createdAt)
+  }
+  if(b.articleId!=null){
+   const article=myDrafts().find(a=>a.id===b.articleId)||fail(404)
+   if(article.revision!==b.articleRevision)fail(409)
+   if(!article.title.trim()||!article.blocks.some(o=>o.kind==='media'||o.kind!=='line'&&o.text.replace(/<[^>]*>|&nbsp;/g,'').trim()))fail(400)
+   p.article=article
+   s.articles[me]=myDrafts().filter(a=>a!==article)
   }
   if(b.publishAt)(s.queue??=[]).push(p)
   else {s.posts.unshift(p);}
@@ -317,7 +357,7 @@ try{
  if(!url.pathname.startsWith('/api/vibex/')){
  const p=url.pathname==='/'||url.pathname.startsWith('/u/')?'/index.html':url.pathname
  if(!Object.hasOwn(assets,p))fail()
- const type={js:'text/javascript',html:'text/html; charset=utf-8',css:'text/css',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}[p.split('.').pop()]
+ const type={woff2:'font/woff2',woff:'font/woff',js:'text/javascript',html:'text/html; charset=utf-8',css:'text/css',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}[p.split('.').pop()]
  return new Response(Uint8Array.from(atob(assets[p]),x=>x.charCodeAt(0)),{headers:{'Content-Type':type,'Cache-Control':p.startsWith('/assets/')?'private,max-age=86400':'no-cache'}})
  }
  const store=env.BUCKET, path=url.pathname.slice(11), q=Object.fromEntries(url.searchParams)

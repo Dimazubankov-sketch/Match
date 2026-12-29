@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useDragControls, AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RiCloseLine } from "@remixicon/react";
 import { DismissableLayer, FocusScope } from "radix-ui/internal";
 import { create } from "zustand";
@@ -56,6 +56,7 @@ export function Sheet({
   title,
   children,
   footer,
+  handleOnly=false,
   width = 480,
   testId,
   centered = false,
@@ -66,6 +67,7 @@ export function Sheet({
   title?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  handleOnly?:boolean;
   width?: number;
   testId?: string;
   /** Phones too: a dialog in the middle of the visible area (above the keyboard), not a bottom sheet. */
@@ -76,6 +78,7 @@ export function Sheet({
   const ff = useFormFactor();
   const t = useT();
   useEscape(open, onClose);
+  const dragControls=useDragControls();
   const sheet = ff === "mobile" && !centered;
   const mobile = sheet;
   const vv = useVisualViewport(open && centered && ff === "mobile");
@@ -136,14 +139,14 @@ export function Sheet({
                     )}
                     style={mobile ? undefined : { maxWidth: width }}
                     {...sheetMotion(mobile ? "sheet" : "dialog", reduce)}
-                    drag={mobile ? "y" : false}
+                    drag={mobile ? "y" : false} dragControls={dragControls} dragListener={!handleOnly}
                     dragConstraints={{ top: 0, bottom: 0 }}
                     dragElastic={SHEET_DRAG}
                     onDragEnd={(_, info) => {
                       if (info.offset.y > SHEET_CLOSE.offset || info.velocity.y > SHEET_CLOSE.velocity) onClose();
                     }}
                   >
-                    {mobile && <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-border-strong" />}
+                    {mobile && <div className="mx-auto flex h-5 w-28 shrink-0 touch-none items-end justify-center pb-1" onPointerDown={e=>{if(handleOnly)dragControls.start(e)}}><div className="h-1.5 w-10 rounded-full bg-border-strong"/></div>}
                     {title !== undefined && (
                       <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-5">
                         <div className="flex-1 text-[19px] font-semibold tracking-tight">{title}</div>
@@ -152,7 +155,7 @@ export function Sheet({
                         </IconButton>
                       </div>
                     )}
-                    <div className={cx("scroll-area min-h-0 flex-1 px-6 pb-5", title === undefined && !mobile ? "pt-5" : "pt-2")}>{children}</div>
+                    <div className={cx("scroll-area min-h-0 flex-1 px-6 pb-5",handleOnly&&"overscroll-contain touch-pan-y", title === undefined && !mobile ? "pt-5" : "pt-2")}>{children}</div>
                     {footer && <div className="flex shrink-0 justify-end gap-2 border-t px-6 py-4">{footer}</div>}
                   </motion.div>
               </FocusScope.Root>
@@ -170,14 +173,14 @@ export function Sheet({
               )}
               style={mobile ? undefined : { maxWidth: width }}
               {...sheetMotion(mobile ? "sheet" : "dialog", reduce)}
-              drag={mobile ? "y" : false}
+              drag={mobile ? "y" : false} dragControls={dragControls} dragListener={!handleOnly}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={SHEET_DRAG}
               onDragEnd={(_, info) => {
                 if (info.offset.y > SHEET_CLOSE.offset || info.velocity.y > SHEET_CLOSE.velocity) onClose();
               }}
             >
-              {mobile && <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-border-strong" />}
+              {mobile && <div className="mx-auto flex h-5 w-28 shrink-0 touch-none items-end justify-center pb-1" onPointerDown={e=>{if(handleOnly)dragControls.start(e)}}><div className="h-1.5 w-10 rounded-full bg-border-strong"/></div>}
               {title !== undefined && (
                 <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-5">
                   <div className="flex-1 text-[19px] font-semibold tracking-tight">{title}</div>
@@ -186,7 +189,7 @@ export function Sheet({
                   </IconButton>
                 </div>
               )}
-              <div className={cx("scroll-area min-h-0 flex-1 px-6 pb-5", title === undefined && !mobile ? "pt-5" : "pt-2")}>{children}</div>
+              <div className={cx("scroll-area min-h-0 flex-1 px-6 pb-5",handleOnly&&"overscroll-contain touch-pan-y", title === undefined && !mobile ? "pt-5" : "pt-2")}>{children}</div>
               {footer && <div className="flex shrink-0 justify-end gap-2 border-t px-6 py-4">{footer}</div>}
             </motion.div>
           )}

@@ -59,7 +59,7 @@ export function PollEditor({value,set}:{value:PollDraft,set:React.Dispatch<React
 export function ChatPoll({close,send}:{close:()=>void,send:(text:string,p:PollDraft)=>Promise<void>}){
  const [text,change]=useState(""),[value,set]=useState<PollDraft|null>(newPoll),[busy,wait]=useState(false)
  useEffect(()=>{if(!value)close()},[value])
- return <Sheet open onClose={close} title="Новый опрос" width={480}>
+ return <Sheet handleOnly open onClose={close} title="Новый опрос" width={480}>
   <textarea rows={2} autoFocus value={text} onChange={e=>change(e.target.value)} placeholder="Задать вопрос…" maxLength={500} className="mx-poll-field w-full bg-transparent py-3 text-lg"/>
   {value&&<PollEditor value={value} set={set}/>}
   <button className="w-full rounded-full bg-primary py-3 font-semibold text-white disabled:opacity-40" disabled={busy||!text.trim()||!value||!ready(value)} onClick={async()=>{

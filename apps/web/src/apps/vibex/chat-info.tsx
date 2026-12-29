@@ -280,8 +280,8 @@ function Gallery({id,back}:{id:string;back:()=>void}){
  {tab===0?<div className="grid grid-cols-3 gap-0.5">{media.map((f,j)=><Thumb key={j} fileId={f.id} video={f.kind==='video'} onClick={()=>view(f.id)}/>)}</div>:
  tab===1?docs.map((f,j)=><DocumentRow key={j} file={f}/>):links.map((l,j)=><a className="block break-all border-b border-white/10 p-5 text-blue-300" key={j} href={l} target="_blank" rel="noopener noreferrer">{l}</a>)}
  </div>}
- {i>=0&&<div className="absolute inset-0 flex items-center justify-center bg-black" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const d=start.current-e.changedTouches[0].clientX;if(media[i]?.kind==="video"&&Math.abs(d)>50)view(media[i+Math.sign(d)]?.id||photo)}}>
- {src&&(media[i].kind==='video'?<video controls playsInline src={src} className="max-h-full w-full"/>:<PhotoZoom key={photo} src={src} go={d=>view(media[i+d]?.id||photo)}/>)}
+ {i>=0&&<div data-photo-view="" className="absolute inset-0 flex items-center justify-center bg-black" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const d=start.current-e.changedTouches[0].clientX;if(media[i]?.kind==="video"&&Math.abs(d)>50)view(media[i+Math.sign(d)]?.id||photo)}}>
+ {src&&(media[i].kind==='video'?<video controls playsInline src={src} className="max-h-full w-full"/>:<PhotoZoom close={()=>view(null)} key={photo} src={src} go={d=>view(media[i+d]?.id||photo)}/>)}
  <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-black/60 p-3">
  <button onClick={()=>view(null)} aria-label="Закрыть"><RiArrowLeftSLine/></button>
  <button disabled={!i} onClick={()=>view(media[i-1].id)}>Назад</button>{i+1} / {media.length}<button disabled={i===media.length-1} onClick={()=>view(media[i+1].id)}>Далее</button>

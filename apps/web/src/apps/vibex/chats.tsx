@@ -1,3 +1,5 @@
+import {Sheet} from "@/ui/overlays"
+import {RiFileTextLine} from "@remixicon/react"
 import {VibexAvatar as ForwardAvatar} from "@/brand/brand"
 import {createContext as makeJump,useContext as useJump} from "react"
 import {Poll,ChatPoll} from "./poll"
@@ -945,7 +947,7 @@ function MessageComposer({
   const ff = useFormFactor();
   const me = useVibexSelf()!;
   const send = useSendMessage(chatId);
-  const [polling,setPolling]=useState(false)
+  const [polling,setPolling]=useState(false),[notebook,setNotebook]=useState(false)
   // Step 2.9: one button for voice and video circles (a tap switches; hold to record).
   const [recMode, setRecMode] = useState<RecordKind>("voice");
   const recControl = useRef<((kind: RecordKind) => void) | null>(null);
@@ -1164,8 +1166,9 @@ function MessageComposer({
           onDevice={() => input.current?.click()}
           onPick={(picked) => void add(picked)}
           max={Math.max(0, VIBEX_FILES_MAX - files.length - pending.length)}
-          extra={group&&!editing?[{id:"poll",icon:<RiListRadio/>,label:"Опрос",hint:"Голосование в беседе",run:()=>{setChooser(false);setPolling(true)}}]:[]}
+          extra={[{id:"note",icon:<RiFileTextLine/>,label:"Блокнот",hint:"Развернуть сообщение",run:()=>{setChooser(false);setNotebook(true)}},...(group&&!editing?[{id:"poll",icon:<RiListRadio/>,label:"Опрос",hint:"Голосование в беседе",run:()=>{setChooser(false);setPolling(true)}}]:[])]}
         />
+        {notebook&&<Sheet open handleOnly title="Блокнот" onClose={()=>setNotebook(false)} footer={<button onClick={()=>setNotebook(false)} className="text-primary">Готово</button>}><textarea autoFocus className="w-full h-[58dvh] bg-transparent" value={text} maxLength={VIBEX_MESSAGE_MAX} onChange={e=>setText(e.target.value)}/></Sheet>}
         {group&&polling&&<ChatPoll close={()=>setPolling(false)} send={async(text,poll)=>{
          await send.mutateAsync({text,poll,fileIds:[],replyToId:replyTo?.id})
          onClearReply()

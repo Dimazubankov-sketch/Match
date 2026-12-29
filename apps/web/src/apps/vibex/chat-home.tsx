@@ -420,11 +420,11 @@ function OrderFilter({ order,tabs,toggle }: { tabs:boolean;toggle:()=>void;order
         aria-haspopup="menu"
         aria-expanded={open}
         title="Настройки чатов"
-        className={cx("flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-secondary hover:text-text", order !== "mixed" && "text-primary")}
+        className={cx("flex size-10 shrink-0 items-center justify-center rounded-full bg-transparent text-text-secondary hover:text-text", order !== "mixed" && "text-primary")}
         data-testid="chat-filter"
         data-order={order}
       >
-        <RiSettings4Line className="size-[19px]" />
+        <RiSettings4Line className="size-[23px]" />
       </button>
       {open &&
         pos &&

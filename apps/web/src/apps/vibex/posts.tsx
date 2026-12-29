@@ -1,3 +1,6 @@
+import {RiArticleLine} from "@remixicon/react"
+import {ArticleCard,ArticleLibrary} from "./articles"
+import type {ArticleDraft} from "@voidex/shared"
 import {RiFlagLine,RiFlagFill} from "@remixicon/react"
 import {Badges,ContentNotices,type Notices} from "./content-notices"
 import {Poll,PollEditor,ready,newPoll} from "./poll"
@@ -397,6 +400,7 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
           {post.text}
         </p>
       )}
+      {post.article&&<ArticleCard post={post}/>}
       {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-3 pb-3">
@@ -436,6 +440,7 @@ export function PostCard({ post }: { post: VibexPostDto }) {
         <PostMenu post={post} />
       </div>
       <PostText post={post} />
+      {post.article&&<ArticleCard post={post}/>}
       {post.poll&&<Poll actions={<PostActions post={post}/>} poll={post.poll} url={"/api/vibex/posts/"+post.id+"/vote"}/>}
       {post.media.length > 0 && (
         <div className="flex flex-col gap-2 px-4 pb-3">
@@ -576,6 +581,8 @@ export function PostComposer() {
   const compose = useVibex((s) => s.compose);
   const me = useVibexSelf()!;
   const create = useCreatePost();
+  const articles=useVibex(s=>s.articles),showArticles=useVibex(s=>s.showArticles)
+  const [article,attach]=useState<ArticleDraft|null>(null)
   const [notices,mark]=useState<Notices>({}),[noticeOpen,showNotices]=useState(false)
   const [poll,setPoll]=useState<ReturnType<typeof newPoll>|null>(null)
   const [publishAt,schedule]=useState<number|null>(null),[calendar,showCalendar]=useState(false)
@@ -589,7 +596,7 @@ export function PostComposer() {
   const room = Math.max(0, VIBEX_FILES_MAX - media.length - docs.length - pending.length);
 
   const reset = () => {
-    mark({});showNotices(false);setPoll(null);schedule(null);showCalendar(false);setText("");
+    attach(null);mark({});showNotices(false);setPoll(null);schedule(null);showCalendar(false);setText("");
     setMedia([]);
     setDocs([]);
     setPending([]);
@@ -624,11 +631,11 @@ export function PostComposer() {
     }
   };
 
-  const canPublish = (!poll||!!text.trim()&&ready(poll)) && (text.trim().length > 0 || media.length > 0 || docs.length > 0) && !pending.length && !create.isPending;
+  const canPublish = (!poll||!!text.trim()&&ready(poll)) && (text.trim().length > 0 || media.length > 0 || docs.length > 0 || !!article) && !pending.length && !create.isPending;
   const publish = async (when=publishAt) => {
     try {
       if(when&&when<=Date.now())return showCalendar(true)
-      await create.mutateAsync({ ...notices,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
+      await create.mutateAsync({ articleId:article?.id,articleRevision:article?.revision,...notices,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
       if(when)toast({title:"Запланировано на "+new Date(when).toLocaleString("ru")})
       reset();
       compose(false);
@@ -638,12 +645,14 @@ export function PostComposer() {
   };
 
   return (
+    <>
+    {articles&&<ArticleLibrary fromPost={open} sync={drafts=>attach(prev=>drafts.find(a=>a.id===prev?.id)??null)} close={()=>showArticles(false)} attach={draft=>{attach(draft);showArticles(false);compose(true)}}/>}
     <Sheet
       open={open}
       onClose={close}
       title={t("vibex.newPost")}
       width={560}
-      testId="post-composer"
+      handleOnly={!!poll} testId="post-composer"
       footer={
         <>
           <input
@@ -665,6 +674,7 @@ export function PostComposer() {
           <IconButton label={t("vibex.composer.addFile")} onClick={() => setSource("files")} disabled={!room} data-testid="composer-files">
             <RiAttachment2 className="size-5" />
           </IconButton>
+          <IconButton label="Статьи" onClick={()=>showArticles(true)}><RiArticleLine className={article?"text-primary":""} size={20}/></IconButton>
           <IconButton label="Уведомления о контенте" onClick={()=>showNotices(true)}>{notices.ai||notices.paid?<RiFlagFill className="text-primary" size={20}/>:<RiFlagLine size={20}/>}</IconButton>
           <IconButton label="Опрос" onClick={()=>setPoll(poll?null:newPoll())}><RiListRadio className={poll?"text-primary":""} size={20}/></IconButton>
           <IconButton label="Запланировать публикацию" onClick={()=>showCalendar(true)}><RiCalendarScheduleLine size={20} className={publishAt?"text-primary":""}/></IconButton>
@@ -712,6 +722,7 @@ export function PostComposer() {
       </div>
       <div className="pl-12"><Badges value={notices}/></div>
       {noticeOpen&&<ContentNotices initial={notices} close={()=>showNotices(false)} save={value=>{mark(value);showNotices(false)}}/>}
+      {article&&<div className="my-3 flex items-center gap-2 rounded-2xl border border-border p-3"><RiArticleLine className="shrink-0 text-primary"/><button onClick={()=>showArticles(true)} className="min-w-0 flex-1 truncate text-left">{article.title}</button><button aria-label="Открепить статью" onClick={()=>attach(null)}>✕</button></div>}
       {poll&&<PollEditor value={poll} set={setPoll}/>}
       {publishAt&&<button className="my-2 text-sm text-primary" onClick={()=>showCalendar(true)}>Публикация · {new Date(publishAt).toLocaleString("ru")}</button>}
       {calendar&&<Schedule initial={publishAt} close={()=>showCalendar(false)} save={v=>{schedule(v);showCalendar(false);if(v&&canPublish)void publish(v)}}/>}
@@ -763,7 +774,7 @@ export function PostComposer() {
           ))}
         </div>
       )}
-    </Sheet>
+    </Sheet></>
   );
 }
 

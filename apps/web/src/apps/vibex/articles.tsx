@@ -1,0 +1,876 @@
+import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react"
+import { createPortal } from "react-dom"
+import DOMPurify from "dompurify"
+import {
+  RiArrowLeftSLine,
+  RiArticleLine,
+  RiImageAddLine,
+  RiEditLine,
+  RiDeleteBinLine,
+  RiAddLine,
+  RiCloseLine,
+  RiDoubleQuotesL,
+  RiListUnordered,
+  RiListOrdered,
+  RiLink,
+} from "@remixicon/react"
+import type {
+  ArticleDraft as Draft,
+  ArticleBlock as Block,
+  VibexPostDto as Post,
+  VibexFileDto as FileDto,
+} from "@voidex/shared"
+import { api } from "@/lib/api"
+import { Sheet, toast, useVisualViewport } from "@/ui/overlays"
+import { useFileUrl, usePost, filesApi, useCreatePost } from "./data"
+import { useVibexSelf } from "./vibex-session"
+import { Lightbox, VibexImage } from "./media"
+import "./articles.css"
+
+const path = "/api/vibex/articles"
+const uid = () => crypto.randomUUID()
+const block = (kind: Block["kind"] = "html", text = ""): Block => ({ kind, id: uid(), text })
+const blank = (): Draft => ({ id: uid(), revision: 0, title: "", blocks: [block()] })
+const clean = (s: string) =>
+  DOMPurify.sanitize(s, {
+    ALLOWED_TAGS: [
+      "div",
+      "p",
+      "br",
+      "h2",
+      "h3",
+      "b",
+      "strong",
+      "em",
+      "i",
+      "s",
+      "strike",
+      "u",
+      "blockquote",
+      "ol",
+      "ul",
+      "li",
+      "a",
+      "table",
+      "tbody",
+      "td",
+      "tr",
+      "th",
+      "code",
+    ],
+    ALLOWED_ATTR: ["href"],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    ALLOWED_URI_REGEXP: /^https?:\/\//i,
+  })
+function excerpt(a: Draft) {
+  const doc = document.createElement("div")
+  doc.innerHTML = clean(
+    a.blocks
+      .filter((b) => b.kind === "html")
+      .map((b) => b.text)
+      .join(" ")
+      .replace(/<\/(p|div|h2|h3|li)>/gi, " $&"),
+  )
+  return doc.textContent?.trim() || ""
+}
+const ready = (a: Draft) =>
+  !!a.title.trim() &&
+  (!!excerpt(a) || a.blocks.some((b) => b.kind === "media" || (b.kind !== "html" && b.text.trim())))
+const warn = (title: string) => toast({ title, tone: "danger" })
+const Formula = lazy(() => import("./formula"))
+
+function Surface({ back, children }: { back: () => void; children: React.ReactNode }) {
+  const vv = useVisualViewport(true)
+  useEffect(() => {
+    function esc(e: KeyboardEvent) {
+      if (e.key !== "Escape") return
+      e.stopImmediatePropagation()
+      if (!document.querySelector('[data-testid="vibex-lightbox"]')) back()
+    }
+    window.addEventListener("keydown", esc, true)
+    return () => window.removeEventListener("keydown", esc, true)
+  }, [back])
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="article-surface bg-surface text-text"
+      data-gesture-owner="article"
+      style={{ height: vv?.height, top: vv?.top }}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+function Back({ go }: { go: () => void }) {
+  return (
+    <button aria-label="Назад" onClick={go}>
+      <RiArrowLeftSLine size={28} />
+    </button>
+  )
+}
+
+export function ArticleCard({ post }: { post: Post }) {
+  const a = post.article!
+  const cover = useFileUrl(a.cover?.id ?? null).data
+  const [opened, open] = useState(false)
+  const snippet = useMemo(() => excerpt(a).slice(0, 280), [a])
+  return (
+    <div className="mx-3 mb-3" onClick={(e) => e.stopPropagation()}>
+      <button className="article-card" data-testid="article-card" onClick={() => open(true)}>
+        {cover && <img src={cover} alt="" />}
+        <span className="relative flex items-center gap-1 text-xs text-white/80">
+          <RiArticleLine size={15} />
+          Статья
+        </span>
+        <strong className="relative my-1 line-clamp-3 text-xl leading-tight">{a.title}</strong>
+        <span className="relative line-clamp-2 text-sm leading-snug text-white/75">{snippet}</span>
+      </button>
+      {opened && <Reader article={a} author={post.author.name} back={() => open(false)} />}
+    </div>
+  )
+}
+
+function Gallery({ files }: { files: FileDto[] }) {
+  const [index, view] = useState<number | null>(null)
+  return (
+    <div className="article-gallery" data-count={files.length}>
+      {files.map((file, i) =>
+        file.kind === "video" ? (
+          <Clip key={file.id} file={file} open={() => view(i)} />
+        ) : (
+          <VibexImage key={file.id} file={file} onClick={() => view(i)} className="size-full" />
+        ),
+      )}
+      <Lightbox files={files} index={index} onIndex={view} />
+    </div>
+  )
+}
+function Clip({ file, open }: { file: FileDto; open: () => void }) {
+  const src = useFileUrl(file.id).data
+  return (
+    <button className="relative" onClick={open}>
+      <video src={src} muted playsInline className="size-full object-cover" />
+      <span className="absolute inset-0 grid place-items-center bg-black/20 text-white">▶</span>
+    </button>
+  )
+}
+function Embedded({ id }: { id: string }) {
+  const { data: p, isLoading } = usePost(id)
+  return (
+    <div className="rounded-xl border border-border p-3">
+      {p ? (
+        <>
+          <b>{p.author.name}</b>
+          <p>{p.text || p.article?.title}</p>
+          {!!p.media.length && <Gallery files={p.media.filter((f) => ["video", "image"].includes(f.kind))} />}
+        </>
+      ) : isLoading ? (
+        "Загрузка…"
+      ) : (
+        "Публикация недоступна"
+      )}
+    </div>
+  )
+}
+function Piece({ b }: { b: Block }) {
+  switch (b.kind) {
+    case "media":
+      return <Gallery files={b.files || []} />
+    case "line":
+      return <hr className="my-6 border-border" />
+    case "code":
+      return (
+        <div className="rounded-xl bg-black/10 p-3">
+          <button
+            className="float-right text-xs"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(b.text)
+                .then(() => toast({ title: "Скопировано" }))
+                .catch(() => warn("Не удалось скопировать"))
+            }
+          >
+            Копировать
+          </button>
+          <pre className="overflow-auto text-sm">{b.text}</pre>
+        </div>
+      )
+    case "math":
+      return (
+        <Suspense fallback={b.text}>
+          <Formula text={b.text} />
+        </Suspense>
+      )
+    case "post":
+      return <Embedded id={b.text} />
+    case "link":
+      return /^https?:\/\//i.test(b.text) ? (
+        <a
+          className="block rounded-xl border border-border p-3"
+          href={b.text}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {b.text}
+        </a>
+      ) : null
+    default:
+      return <div dangerouslySetInnerHTML={{ __html: clean(b.text) }} />
+  }
+}
+const themes = [
+  {},
+  { background: "#fff", color: "#19191d" },
+  { background: "#f6efdd", color: "#3f3327" },
+  { background: "#171b28", color: "#e3e7f1" },
+  { background: "#000", color: "#efefef" },
+]
+const fonts = ["inherit", "Georgia, serif", "system-ui, sans-serif", "monospace"]
+function Reader({
+  article: a,
+  author,
+  back,
+  action,
+}: {
+  article: Draft
+  author: string
+  back: () => void
+  action?: React.ReactNode
+}) {
+  const [prefs, change] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("match:reader") || "null") || [100, 0, 0]
+    } catch {
+      return [100, 0, 0]
+    }
+  })
+  const [options, toggle] = useState(false)
+  const update = (v: number[]) => {
+    change(v)
+    try {
+      localStorage.setItem("match:reader", JSON.stringify(v))
+    } catch {}
+  }
+  const [size, font, theme] = prefs
+  return (
+    <Surface back={() => (options ? toggle(false) : back())}>
+      <div className="flex min-h-0 flex-1 flex-col" style={themes[theme]}>
+        <header className="article-bar">
+          <Back go={back} />
+          <b>{action ? "Предпросмотр" : "Статья"}</b>
+          <button onClick={() => toggle(true)} aria-label="Настройки текста">
+            Аа
+          </button>
+          {action}
+        </header>
+        <div className="article-scroll" data-testid="article-reader">
+          <div className="mx-auto max-w-[740px]">
+            {a.cover && <Gallery files={[a.cover]} />}
+            <article
+              className="article-body px-5 pb-20"
+              data-selectable
+              style={{ fontSize: (17 * size) / 100, fontFamily: fonts[font] }}
+            >
+              <div className="mb-5 mt-4 text-sm font-semibold">{author}</div>
+              <h1>{a.title}</h1>
+              {a.blocks.map((b) => (
+                <div key={b.id} className="my-4">
+                  <Piece b={b} />
+                </div>
+              ))}
+            </article>
+          </div>
+        </div>
+      </div>
+      {options && (
+        <Sheet top handleOnly open title="Настройки текста" onClose={() => toggle(false)}>
+          <label>
+            Размер шрифта · {size}%
+            <input
+              aria-label="Размер шрифта"
+              className="my-4 w-full accent-primary"
+              type="range"
+              min="75"
+              max="165"
+              step="5"
+              value={size}
+              onChange={(e) => update([+e.target.value, font, theme])}
+            />
+          </label>
+          <div className="flex gap-2">
+            {fonts.map((f, i) => (
+              <button
+                key={f}
+                aria-label={["По умолчанию", "С засечками", "Без засечек", "Моноширинный"][i]}
+                className="flex-1 rounded-xl border py-3 text-xl"
+                style={{ fontFamily: f, borderColor: i === font ? "currentColor" : "transparent" }}
+                onClick={() => update([size, i, theme])}
+              >
+                Aa
+              </button>
+            ))}
+          </div>
+          <div className="my-5 flex gap-2">
+            {themes.map((t, i) => (
+              <button
+                key={i}
+                className="flex-1 rounded-xl border py-3"
+                style={{ ...t, boxShadow: theme === i ? "0 0 0 2px #9785ef" : "" }}
+                onClick={() => update([size, font, i])}
+              >
+                {i ? "Aa" : "Авто"}
+              </button>
+            ))}
+          </div>
+          <button className="w-1/2" onClick={() => update([100, 0, 0])}>
+            Сбросить
+          </button>
+          <button className="article-cta w-1/2" onClick={() => toggle(false)}>
+            Готово
+          </button>
+        </Sheet>
+      )}
+    </Surface>
+  )
+}
+type Library = { drafts: Draft[]; published: Post[] }
+type SelectionProps = {
+  fromPost: boolean
+  close: () => void
+  attach: (a: Draft) => void
+  sync: (drafts: Draft[]) => void
+}
+export function ArticleLibrary(props: SelectionProps) {
+  const [list, set] = useState<Library>(),
+    [error, failed] = useState(false),
+    [published, tab] = useState(false)
+  const [draft, edit] = useState<Draft>(),
+    [post, read] = useState<Post>()
+  function refresh() {
+    failed(false)
+    api
+      .get<Library>(path)
+      .then((data) => {
+        set(data)
+        props.sync(data.drafts.filter(ready))
+      })
+      .catch(() => failed(true))
+  }
+  useEffect(refresh, [])
+  if (draft)
+    return (
+      <Editor
+        {...props}
+        initial={draft}
+        back={(d) => {
+          if (list) props.sync([...list.drafts.filter((a) => a.id !== d.id), d].filter(ready))
+          edit(undefined)
+          refresh()
+        }}
+      />
+    )
+  if (post) return <Reader article={post.article!} author={post.author.name} back={() => read(undefined)} />
+  return (
+    <Surface back={props.close}>
+      <header className="article-bar">
+        <Back go={props.close} />
+        <b>Статьи</b>
+        <button aria-label="Создать статью" onClick={() => edit(blank())}>
+          <RiEditLine />
+        </button>
+      </header>
+      <div className="article-scroll">
+        <div className="mx-auto max-w-[700px] px-4">
+          {!props.fromPost && (
+            <div className="my-4 flex rounded-full bg-surface-secondary p-1">
+              {["Черновики", "Опубликованные"].map((name, i) => (
+                <button
+                  key={name}
+                  className={
+                    "flex-1 rounded-full py-2 text-sm " +
+                    (published === !!i ? "bg-surface font-semibold shadow-sm" : "text-text-secondary")
+                  }
+                  onClick={() => tab(!!i)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {error ? (
+            <button onClick={refresh}>Не удалось загрузить. Повторить</button>
+          ) : !list ? (
+            "Загрузка…"
+          ) : published ? (
+            list.published.length ? (
+              list.published.map((p) => (
+                <button
+                  key={p.id}
+                  className="block w-full border-b border-border py-4 text-left font-semibold"
+                  onClick={() => read(p)}
+                >
+                  {p.article?.title}
+                </button>
+              ))
+            ) : (
+              <p className="my-12 text-center text-text-secondary">Пока нет опубликованных статей</p>
+            )
+          ) : list.drafts.length ? (
+            list.drafts.map((a) => (
+              <div key={a.id} className="flex items-center gap-3 border-b border-border py-4">
+                <button className="min-w-0 flex-1 text-left" onClick={() => edit(a)}>
+                  <div className="text-xs text-text-secondary">
+                    Черновик · {new Date(a.updatedAt!).toLocaleString("ru")}
+                  </div>
+                  <div className="truncate font-semibold">{a.title || "Без названия"}</div>
+                  <div className="line-clamp-2 break-words text-sm text-text-secondary">{excerpt(a)}</div>
+                </button>
+                {props.fromPost && ready(a) && (
+                  <button className="text-sm font-semibold text-primary" onClick={() => props.attach(a)}>
+                    Добавить
+                  </button>
+                )}
+                <button
+                  aria-label="Удалить черновик"
+                  className="p-2 text-text-secondary"
+                  onClick={async () => {
+                    if (confirm("Удалить черновик?"))
+                      try {
+                        await api.delete(path + "/" + a.id)
+                        refresh()
+                      } catch {
+                        warn("Не удалось удалить")
+                      }
+                  }}
+                >
+                  <RiDeleteBinLine size={18} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="my-12 text-center text-text-secondary">Черновиков пока нет</p>
+          )}
+          <button className="article-cta mx-auto my-6 flex items-center gap-2" onClick={() => edit(blank())}>
+            <RiAddLine size={18} />
+            Новая статья
+          </button>
+        </div>
+      </div>
+    </Surface>
+  )
+}
+
+function TextArea({
+  b,
+  focus,
+  change,
+}: {
+  b: Block
+  focus: (el: HTMLDivElement) => void
+  change: (value: string) => void
+}) {
+  const [initial] = useState(() => clean(b.text))
+  return (
+    <div
+      role="textbox"
+      aria-label="Текст статьи"
+      data-placeholder="Начните писать…"
+      className="article-edit"
+      contentEditable
+      suppressContentEditableWarning
+      dangerouslySetInnerHTML={{ __html: initial }}
+      onFocus={(e) => focus(e.currentTarget)}
+      onPaste={(e) => {
+        e.preventDefault()
+        document.execCommand("insertText", false, e.clipboardData.getData("text/plain"))
+      }}
+      onDrop={(e) => e.preventDefault()}
+      onInput={(e) => change(e.currentTarget.innerHTML)}
+    />
+  )
+}
+function Editor({
+  initial,
+  fromPost,
+  attach,
+  back,
+  close,
+}: SelectionProps & { initial: Draft; back: (draft: Draft) => void }) {
+  const me = useVibexSelf()!
+  const create = useCreatePost()
+  const [a, update] = useState(initial),
+    [preview, show] = useState(false),
+    [busy, lock] = useState(false)
+  const [status, note] = useState(initial.revision ? "Сохранено" : "Черновик")
+  const [menu, open] = useState(""),
+    [value, write] = useState(""),
+    [rows, setRows] = useState(3),
+    [cols, setCols] = useState(3)
+  const cover = useRef<HTMLInputElement>(null),
+    upload = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLDivElement | null>(null),
+    anchor = useRef(initial.blocks[0]!.id)
+  const seq = useRef(initial.revision),
+    saved = useRef(initial),
+    chain = useRef(Promise.resolve())
+  function save(d: Draft) {
+    const job = chain.current.then(async () => {
+      if (saved.current === d) return
+      note("Сохраняем…")
+      const result = await api.post<Draft>(path, { ...d, revision: seq.current })
+      seq.current = result.revision
+      saved.current = d
+      note("Сохранено")
+    })
+    chain.current = job.catch(() => note("Ошибка сохранения"))
+    return job
+  }
+  useEffect(() => {
+    if (a === saved.current) return
+    note("Изменено")
+    const timer = setTimeout(() => void save(a), 700)
+    function flush() {
+      if (document.hidden) void save(a)
+    }
+    document.addEventListener("visibilitychange", flush)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", flush)
+    }
+  }, [a])
+  async function finish(mode: "back" | "publish" | "attach") {
+    if (busy) return
+    lock(true)
+    try {
+      await save(a)
+      if (mode === "back") return back({ ...a, revision: seq.current })
+      if (mode === "attach") return attach({ ...a, revision: seq.current })
+      await create.mutateAsync({ text: "", mediaIds: [], articleId: a.id, articleRevision: seq.current })
+      toast({ title: "Статья опубликована" })
+      close()
+    } catch {
+      warn("Не удалось сохранить изменения. Проверьте подключение или версию черновика.")
+    } finally {
+      lock(false)
+    }
+  }
+  function change(id: string, changes: Partial<Block>) {
+    update((prev) => ({ ...prev, blocks: prev.blocks.map((b) => (b.id === id ? { ...b, ...changes } : b)) }))
+  }
+  function insert(b: Block) {
+    const next = block(),
+      id = anchor.current
+    update((prev) => {
+      const blocks = [...prev.blocks]
+      const index = blocks.findIndex((o) => o.id === id)
+      blocks.splice(index < 0 ? blocks.length : index + 1, 0, b, next)
+      return { ...prev, blocks }
+    })
+    anchor.current = next.id
+    field.current = null
+    open("")
+    requestAnimationFrame(() => document.getElementById("piece-" + b.id)?.scrollIntoView({ block: "center" }))
+  }
+  async function add(files: FileList | null, isCover = false) {
+    if (!files?.length || busy) return
+    lock(true)
+    try {
+      const items: FileDto[] = []
+      for (const file of Array.from(files).slice(0, isCover ? 1 : 10)) {
+        if (
+          !/^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type) ||
+          (isCover && !file.type.startsWith("image"))
+        )
+          throw Error()
+        items.push(await filesApi.upload(file, "post"))
+      }
+      if (isCover) update((prev) => ({ ...prev, cover: items[0] }))
+      else insert({ ...block("media"), files: items })
+      open("")
+    } catch {
+      warn("Не удалось загрузить медиафайл")
+    } finally {
+      lock(false)
+    }
+  }
+  function format(command: string, arg = "") {
+    const el = field.current?.isConnected
+      ? field.current
+      : document.getElementById("piece-" + anchor.current)?.querySelector<HTMLDivElement>(".article-edit") ||
+        document.querySelector<HTMLDivElement>(".article-edit")
+    if (!el) return
+    el.focus()
+    document.execCommand(command, false, arg)
+    change(el.parentElement!.id.slice(6), { text: el.innerHTML })
+  }
+  const submit = (
+    <button
+      disabled={busy || !ready(a)}
+      className="article-cta"
+      onClick={() => finish(fromPost ? "attach" : "publish")}
+    >
+      {fromPost ? "Добавить" : "Опубликовать"}
+    </button>
+  )
+  if (preview) return <Reader article={a} author={me.firstName} back={() => show(false)} action={submit} />
+  function toggle(k: string) {
+    open(menu === k ? "" : k)
+    write("")
+  }
+  function addSpecial() {
+    if (menu === "Таблица") {
+      const cells = "<td><br></td>".repeat(cols)
+      insert(block("html", "<table><tbody>" + ("<tr>" + cells + "</tr>").repeat(rows) + "</tbody></table>"))
+      return
+    }
+    const text = value.trim()
+    if (!text) return
+    if (menu === "Предпросмотр ссылки" && !/^https?:\/\/[^\s]+$/i.test(text))
+      return warn("Введите ссылку с https://")
+    if (menu === "Публикация") {
+      const id = text
+        .split(/[/?=#]/)
+        .filter(Boolean)
+        .pop()!
+      if (!/^[a-z0-9-]{1,64}$/i.test(id)) return warn("Проверьте ссылку на пост")
+      insert(block("post", id))
+      return
+    }
+    insert(block(menu === "Код" ? "code" : menu === "LaTeX" ? "math" : "link", text))
+  }
+  return (
+    <Surface back={() => (menu ? open("") : finish("back"))}>
+      <header className="article-bar">
+        <Back go={() => finish("back")} />
+        <small className="mr-auto truncate text-text-secondary">{status}</small>
+        <button
+          className="rounded-full bg-surface-secondary px-3 text-sm font-medium"
+          onClick={() => show(true)}
+        >
+          Предпросмотр
+        </button>
+        {fromPost && submit}
+      </header>
+      <div className="article-scroll" onClick={() => open("")}>
+        <div className="mx-auto max-w-[740px]">
+          <input
+            ref={cover}
+            type="file"
+            aria-label="Обложка статьи"
+            hidden
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            onChange={(e) => {
+              void add(e.target.files, true)
+              e.target.value = ""
+            }}
+          />
+          <input
+            ref={upload}
+            type="file"
+            aria-label="Медиафайлы статьи"
+            hidden
+            multiple
+            accept="image/*,video/*"
+            onChange={(e) => {
+              void add(e.target.files)
+              e.target.value = ""
+            }}
+          />
+          {a.cover ? (
+            <div className="relative">
+              <VibexImage
+                file={a.cover}
+                onClick={() => cover.current?.click()}
+                className="aspect-[5/2] w-full"
+              />
+              <button
+                className="absolute right-3 top-3 rounded-full bg-black/60 p-2 text-white"
+                aria-label="Удалить обложку"
+                onClick={() => update({ ...a, cover: undefined })}
+              >
+                <RiCloseLine size={18} />
+              </button>
+            </div>
+          ) : (
+            <button
+              className="flex aspect-[5/2] w-full flex-col items-center justify-center gap-2 bg-surface-secondary text-sm text-text-secondary"
+              disabled={busy}
+              onClick={() => cover.current?.click()}
+            >
+              <RiImageAddLine size={28} />
+              Добавить обложку
+            </button>
+          )}
+          <div className="article-body px-5 pb-14">
+            <textarea
+              ref={(el) => {
+                if (el) {
+                  el.style.height = "auto"
+                  el.style.height = el.scrollHeight + "px"
+                }
+              }}
+              className="article-title"
+              placeholder="Заголовок"
+              rows={1}
+              value={a.title}
+              maxLength={180}
+              onChange={(e) => update({ ...a, title: e.target.value })}
+            />
+            <p className="mb-5 text-xs text-text-secondary">
+              {me.firstName} · {excerpt(a).split(/\s+/).filter(Boolean).length} сл.
+            </p>
+            {a.blocks.map((b, i) => (
+              <div key={b.id} id={"piece-" + b.id} className="article-piece">
+                {b.kind === "html" ? (
+                  <TextArea
+                    b={b}
+                    focus={(el) => {
+                      field.current = el
+                      anchor.current = b.id
+                    }}
+                    change={(text) => change(b.id, { text })}
+                  />
+                ) : (
+                  <>
+                    <Piece b={b} />
+                    <div className="flex justify-end gap-4 py-2 text-sm text-text-secondary">
+                      {b.kind !== "media" && b.kind !== "line" && (
+                        <button
+                          onClick={() => {
+                            const text = prompt("Изменить", b.text)
+                            if (
+                              text?.trim() &&
+                              (b.kind !== "link" || /^https?:\/\//i.test(text)) &&
+                              (b.kind !== "post" || /^[a-z0-9-]+$/i.test(text))
+                            )
+                              change(b.id, { text })
+                          }}
+                        >
+                          Изменить
+                        </button>
+                      )}
+                      <button
+                        aria-label="Удалить блок"
+                        onClick={() => update({ ...a, blocks: a.blocks.filter((x) => x !== b) })}
+                      >
+                        <RiDeleteBinLine size={18} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {busy && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black/20">
+          <span className="rounded-xl bg-surface p-4">Сохранение…</span>
+        </div>
+      )}
+      {menu && (
+        <div className="article-menu bg-surface shadow-float">
+          {menu === "plus" ? (
+            <>
+              <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
+              {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
+                <button key={k} onClick={() => (k === "Разделитель" ? insert(block("line")) : toggle(k))}>
+                  {k}
+                </button>
+              ))}
+            </>
+          ) : menu === "text" ? (
+            [
+              ["Заголовок", "h2"],
+              ["Подзаголовок", "h3"],
+              ["Основной текст", "p"],
+            ].map(([label, tag]) => (
+              <button
+                onMouseDown={(e) => e.preventDefault()}
+                key={tag}
+                onClick={() => {
+                  format("formatBlock", tag)
+                  open("")
+                }}
+              >
+                {label}
+              </button>
+            ))
+          ) : (
+            <>
+              <strong>{menu}</strong>
+              {menu === "Таблица" ? (
+                [rows, cols].map((n, i) => (
+                  <label key={i} className="flex items-center justify-between">
+                    {i ? "Столбцы" : "Строки"}
+                    <input
+                      type="range"
+                      min="1"
+                      max="10"
+                      value={n}
+                      onChange={(e) => (i ? setCols : setRows)(+e.target.value)}
+                    />
+                    {n}
+                  </label>
+                ))
+              ) : (
+                <textarea
+                  autoFocus
+                  rows={3}
+                  className="rounded-xl bg-surface-secondary p-2"
+                  placeholder={menu === "Публикация" ? "Ссылка или ID поста" : menu}
+                  value={value}
+                  onChange={(e) => write(e.target.value)}
+                />
+              )}
+              {menu === "LaTeX" && <Piece b={block("math", value)} />}
+              <button className="article-cta" onClick={addSpecial}>
+                Вставить
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="article-tools" onMouseDown={(e) => e.preventDefault()}>
+        <button aria-label="Вставить блок" onClick={() => toggle("plus")}>
+          <RiAddLine />
+        </button>
+        <button aria-label="Жирный" onClick={() => format("bold")}>
+          <b>B</b>
+        </button>
+        <button aria-label="Курсив" onClick={() => format("italic")}>
+          <i>I</i>
+        </button>
+        <button aria-label="Зачёркнутый" onClick={() => format("strikeThrough")}>
+          <s>S</s>
+        </button>
+        <button className="text-sm" onClick={() => toggle("text")}>
+          Основной текст ⌄
+        </button>
+        <button aria-label="Цитата" onClick={() => format("formatBlock", "blockquote")}>
+          <RiDoubleQuotesL size={19} />
+        </button>
+        <button aria-label="Список" onClick={() => format("insertUnorderedList")}>
+          <RiListUnordered size={20} />
+        </button>
+        <button aria-label="Нумерация" onClick={() => format("insertOrderedList")}>
+          <RiListOrdered size={20} />
+        </button>
+        <button
+          aria-label="Ссылка"
+          onClick={() => {
+            const url = prompt("Ссылка", "https://")
+            if (url && /^https?:\/\//i.test(url)) format("createLink", url)
+          }}
+        >
+          <RiLink size={18} />
+        </button>
+      </div>
+    </Surface>
+  )
+}

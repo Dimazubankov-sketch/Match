@@ -507,7 +507,7 @@ export function Lightbox({ files, index, onIndex, actions }: { actions?:React.Re
             ) : file.kind === "video" ? (
               <video src={src} className="max-h-[88dvh] max-w-[94vw] rounded-xl shadow-window" controls playsInline autoPlay={autoplay} data-testid="vibex-lightbox-video" />
             ) : (
-              <PhotoZoom key={file.id} src={src} go={go}/>
+              <PhotoZoom close={()=>onIndex(null)} key={file.id} src={src} go={go}/>
             )}
           </motion.div>
           <div className="absolute right-3 top-[max(var(--safe-top),12px)] flex gap-2">

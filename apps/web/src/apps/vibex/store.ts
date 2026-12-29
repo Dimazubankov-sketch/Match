@@ -15,6 +15,7 @@ export interface VibexUiState {
   chatId: string | null;
   stack: VibexPage[];
   historyKind: HistoryKind;
+  articles:boolean;showArticles:(open:boolean)=>void;
   composing: boolean;
   sharing: VibexPostDto | null;
   /** Comments screen of this post (Voyzen: full surface over the app). */
@@ -48,6 +49,7 @@ export function createVibexStore() {
     chatId: null,
     stack: [],
     historyKind: "liked",
+    articles:false,showArticles:articles=>set({articles}),
     composing: false,
     sharing: null,
     commentsFor: null,

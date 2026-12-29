@@ -58,6 +58,15 @@ await import('./test.mjs')
   const locked=await a.run(g+"/messages",{text,poll:{...poll,...rule}})
   await b.run(g+"/vote/"+locked.id,{choice:0},403)
  }
+ const draft={id:crypto.randomUUID(),revision:0,title:"Статья",blocks:[{id:"main",kind:"html",text:"Первая глава"}]}
+ const saved=await a.run("articles",draft)
+ const attach={articleId:saved.id,articleRevision:saved.revision,text:"Читайте"}
+ assert.equal((await b.run("articles")).drafts.length,0)
+ await b.run("posts",attach,404)
+ await a.run("articles",draft,409)
+ assert.equal((await a.run("posts",attach)).article.title,draft.title)
+ assert.equal((await a.run("articles")).drafts.length,0)
+ assert.equal((await a.run("articles")).published.length,1)
  const msg=await a.run(g+"/messages",{text,poll})
  const vote=g+"/vote/"+msg.id
  assert.deepEqual((await b.run(vote,{choice:0})).counts,[1,0])

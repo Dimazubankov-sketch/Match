@@ -153,7 +153,7 @@ function ExploreGrid() {
 /** One post in a grid: its first picture / video (lazy, metadata only), or its text. */
 function PostTile({ post }: { post: VibexPostDto }) {
   const push = useVibex((s) => s.push);
-  const first = post.media.find((f) => f.kind === "image" || f.kind === "video");
+  const first = post.article?.cover ?? post.media.find((f) => f.kind === "image" || f.kind === "video");
   const box = useRef<HTMLButtonElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -183,7 +183,7 @@ function PostTile({ post }: { post: VibexPostDto }) {
           )
         ) : null
       ) : (
-        <span className="line-clamp-5 p-2 text-left text-[12px] leading-snug text-text-secondary">{post.text}</span>
+        <span className="line-clamp-5 p-2 text-left text-[12px] leading-snug text-text-secondary">{post.text||post.article?.title}</span>
       )}
       {first?.kind === "video" && <RiPlayFill className="absolute right-1.5 top-1.5 size-5 text-white drop-shadow" aria-hidden />}
       {post.media.length > 1 && <RiStackLine className="absolute right-1.5 top-1.5 size-4 text-white drop-shadow" aria-hidden />}
