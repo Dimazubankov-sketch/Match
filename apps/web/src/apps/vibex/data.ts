@@ -497,7 +497,7 @@ export function usePersonPublications(id: string) {
 
 /** Step 2.15: Главная's tab: «Рекомендации» or «Подписки» (one cache entry each, under vk.feed). */
 export function useFeed(mode: VibexFeedMode = "recommended") {
-  return useInfiniteQuery(postPages([...vk.feed, mode] as const, (before) => `/api/vibex/feed${qs({ before, mode })}`));
+  return useInfiniteQuery({...postPages([...vk.feed, mode] as const, (before) => `/api/vibex/feed${qs({ before, mode })}`),refetchInterval:30000});
 }
 
 export function usePersonPosts(id: string | null, kind: VibexPersonPostKind = "all", enabled = true) {
@@ -571,7 +571,7 @@ export function usePostAction() {
 
 export function useCreatePost() {
   return useMutation({
-    mutationFn: (v: { articleId?:string;articleRevision?:number;poll?:import("@voidex/shared").PollDraft|null; ai?:boolean; paid?:boolean; publishAt?:number|null; text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
+    mutationFn: (v: { fold?:VibexPostDto["fold"];articleId?:string;articleRevision?:number;poll?:import("@voidex/shared").PollDraft|null; ai?:boolean; paid?:boolean; publishAt?:number|null; text: string; mediaIds: string[]; fileIds?: string[] }) => api.post<VibexPostDto>("/api/vibex/posts", v),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vk.feed });
       void queryClient.invalidateQueries({ queryKey: vk.posts });
@@ -589,7 +589,7 @@ function refreshPosts() {
 
 export function useEditPost() {
   return useMutation({
-    mutationFn: (v: { id: string; text: string }) => api.patch<VibexPostDto>(`/api/vibex/posts/${v.id}`, { text: v.text }),
+    mutationFn: (v: { id: string; text: string; fold?:VibexPostDto["fold"] }) => api.patch<VibexPostDto>(`/api/vibex/posts/${v.id}`, { text: v.text,fold:v.fold }),
     onSuccess: (p) => patchPost(p),
   });
 }
@@ -703,14 +703,9 @@ export async function publishStory(file:File,overlay:File|null,caption:string,pr
   return story;
 }
 
-const viewedStories = new Set<string>();
-/** "Seen" once per story per account on this device (the server counts once per person anyway). */
 export function markStoryViewed(story: VibexStoryDto) {
-  const viewKey=queryClient.getQueryData<VibexMeDto>(vk.me)?.person.id+":"+story.id
-  if (story.mine || story.seen || viewedStories.has(viewKey)) return;
-  viewedStories.add(viewKey);
-  void api
-    .post(`/api/vibex/stories/${story.id}/view`)
+  if(story.mine)return
+  void api.post("/api/vibex/stories/"+story.id+"/view",{event:crypto.randomUUID()})
     .then(() => {
       queryClient.setQueryData<VibexStoryGroupDto[]>(vk.stories, (groups) =>
         groups?.map((g) => {
@@ -719,7 +714,7 @@ export function markStoryViewed(story: VibexStoryDto) {
         }),
       );
     })
-    .catch(() => viewedStories.delete(viewKey));
+    .catch(() => undefined);
 }
 
 export async function deleteStory(id: string) {

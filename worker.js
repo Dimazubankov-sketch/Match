@@ -1,6 +1,6 @@
 const premium=x=>!!x?.subscription && x.subscription.until>Date.now()
 const maxBytes=x=>(premium(x)?4:1)*1024**3
-const articleLength=a=>a.title.length+a.blocks.reduce((sum,o)=>sum+(o.kind==='table'?o.cells.flat().join(''):o.kind==='html'?o.text.replace(/<[^>]*>/g,'').replace(/&(?:\w+|#\d+);/g,' '):o.kind==='post'?'':o.text).length,0)
+const articleLength=a=>a.title.length+a.blocks.reduce((sum,o)=>sum+(o.author?.length||0)+(o.kind==='table'?o.cells.flat().join(''):o.kind==='html'?o.text.replace(/<[^>]*>/g,'').replace(/&(?:\w+|#\d+);/g,' '):o.kind==='post'?'':o.text).length,0)
 const shortBio=(value,pro=false)=>String(value||'').replace(/\r\n?|[\u2028\u2029]/g,'\n').split('\n').slice(0,pro?10:5).join('\n').slice(0,pro?360:180).replace(/[\uD800-\uDBFF]$/,"")
 const uid=()=>crypto.randomUUID(), now=()=>new Date(Date.now()).toISOString(), page=items=>({items,next:null}), ok={ok:true}
 const defaults={"privacy":{"messages":"everyone","profile":"everyone","posts":"everyone","readReceipts":true,"blocked":[],"presence":"everyone"},"notifications":{"messages":true,"comments":true,"likes":true,"follows":true},"media":{"autoplay":true,"quality":"auto"},"chats":{"order":"mixed"},"feed":{"mode":"recommended"}}
@@ -140,6 +140,7 @@ async function api(s,path,method,h,q,b,browser){
   if(!['month','year','cancel'].includes(b.plan))fail(400)
   if(b.plan==='cancel'){
    delete u.subscription
+   for(const c of u.campaigns||[])c.paused=true
    u.settings.privacy.alwaysOnline=false
    for(const c of s.chats){
     if(c.shields)delete c.shields[me]
@@ -295,8 +296,93 @@ async function api(s,path,method,h,q,b,browser){
   }
   return results(poll)
  }
- const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts'))
- const dto=p=>({article:p.article,ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
+ // Prices and balances are integer kopecks. Campaigns snapshot the template on publication.
+ const day=86400000
+ const dateKey=()=>new Date(Date.now()+3*3600000).toISOString().slice(0,10)
+ function count(owner,key){
+  if(owner===me)return
+  const person=find(owner), rows=person.metrics??={}
+  const today=rows[dateKey()]??={}
+  today[key]=(today[key]||0)+1
+  for(const date in rows)if(Date.parse(date)<Date.now()-731*day)delete rows[date]
+ }
+ const topics=['Дизайн','Технологии','Музыка','Кино','Игры','Спорт','Мода','Путешествия','Еда','Бизнес','Образование','Авто']
+ if(area==='interests'){
+  if(add){
+   if(!Array.isArray(b.topics)||b.topics.length>topics.length||b.topics.some(t=>!topics.includes(t)))fail(400)
+   u.interests=[...new Set(b.topics)]
+  }
+  return {topics,chosen:u.interests||[]}
+ }
+ const template=u.promotion||{price:100,hours:24,topic:''}
+ function launch(item,kind){
+  if(!pro)fail(403)
+  if((u.balance||0)<template.price)fail(402)
+  const start=Date.parse(item.createdAt)
+  const end=Math.min(start+template.hours*3600000,item.expiresAt?Date.parse(item.expiresAt):Infinity)
+  ;(u.campaigns??=[]).unshift({...template,id:item.id,kind,start,end,paused:false,spent:0,views:0})
+ }
+ function status(owner,c){
+  if(c.end<=Date.now())return 'ended'
+  if(c.paused)return 'paused'
+  if(!premium(owner)||owner.balance<c.price)return 'empty'
+  return c.start>Date.now()?'scheduled':'active'
+ }
+ function eligible(item){
+  if(pro||item.owner===me)return false
+  const owner=find(item.owner), c=owner.campaigns?.find(a=>a.id===item.id)
+  return !!c&&status(owner,c)==='active'&&(!c.topic||u.interests?.includes(c.topic))
+ }
+ function bill(item){
+  if(!eligible(item))fail(409)
+  const owner=find(item.owner), c=owner.campaigns.find(a=>a.id===item.id)
+  if(typeof b.event!=='string'||!/^[a-z0-9-]{16,64}$/i.test(b.event))fail(400)
+  // Deduplicate network retries in the same conditional write as the charge.
+  const key=me+':'+b.event
+  if(c.receipts?.includes(key))return false
+  c.receipts=[key,...(c.receipts||[]).slice(0,255)]
+  owner.balance-=c.price
+  c.spent+=c.price
+  c.views++
+  return true
+ }
+ if(area==='studio'){
+  if(!pro)fail(403)
+  const campaigns=u.campaigns||[]
+  if(add){
+   if(id==='deposit'){
+    if(!Number.isSafeInteger(b.amount)||b.amount<1||b.amount>10000000)fail(400)
+    u.balance=(u.balance||0)+b.amount
+   }else if(id==='settings'){
+    const {price,hours,topic}=b
+    if(!Number.isSafeInteger(price)||price<1||price>1000000||!Number.isInteger(hours)||hours<1||hours>720||!(topic===''||topics.includes(topic)))fail(400)
+    u.promotion={price,hours,topic}
+   }else if(id==='pause'){
+    const c=campaigns.find(c=>c.id===op)||fail()
+    if(typeof b.paused!=='boolean'||Date.now()>=c.end)fail(400)
+    c.paused=b.paused
+   }else fail()
+   return ok
+  }
+  if(!get)fail(405)
+  const result={balance:u.balance||0,template,topics}
+  if(id==='wallet')return result
+  const content=[...s.posts,...s.stories,...s.queue||[]].filter(x=>x.owner===me)
+  const label=x=>(x.text||x.fold?.title||x.article?.title||x.caption||(x.expiresAt?'История':'Публикация')).slice(0,90)
+  return {...result,today:dateKey(),metrics:u.metrics||{},followers:s.users.filter(x=>x.following.includes(me)).length,
+   content:content.filter(x=>x.createdAt<=now()).map(x=>({id:x.id,title:label(x),views:x.views.length,created:x.createdAt,story:!!x.expiresAt})),
+   campaigns:campaigns.map(({receipts,...c})=>{
+    const item=content.find(x=>x.id===c.id)
+    return {...c,title:item?label(item):'Удалено',status:item?status(u,c):'ended'}
+   })}
+ }
+ function validateFold(text,fold){
+  if(fold!=null&&(typeof fold.title!=='string'||!fold.title.trim()||fold.title.length>140||typeof fold.body!=='string'||!fold.body.trim()))fail(400)
+  if(typeof text!=='string'||text.length+(fold?fold.title.length+fold.body.length:0)>maxText)fail(413)
+  return fold?{title:fold.title,body:fold.body}:null
+ }
+ const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts')&&(!p.paid||p.owner===me||eligible(p)))
+ const dto=p=>({fold:p.fold,article:p.article,ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
  const list=s.users.filter(x=>x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
  const files=ids=>(ids||[]).map(i=>s.files[i]).filter(Boolean)
  if(area==='me'||area==='activate')return {subscription:pro?u.subscription:null,person:person(u),joinedAt:u.joinedAt,city:u.city,phone:u.phone,birthday:u.birthday,changeAfter:u.changeAfter,activated:true,settings:u.settings}
@@ -344,7 +430,8 @@ async function api(s,path,method,h,q,b,browser){
  if(!id||id==='suggested')return list.map(person)
  if(id==='by-handle')return person(s.users.find(a=>key(a.handle)===key(decodeURIComponent(op)))||fail())
  const x=find(id)
- if(op==='follow'){u.followedAt??={};if(del)delete u.followedAt[id];else if(!u.following.includes(id))u.followedAt[id]=Date.now();toggle(u.following,id,!del);if(!del)notify(id,'follow')}
+ if(op==='follow'){u.followedAt??={};if(del)delete u.followedAt[id];else if(!u.following.includes(id)){u.followedAt[id]=Date.now();count(id,'follows')}toggle(u.following,id,!del);if(!del)notify(id,'follow')}
+ if(op==='visit'&&add){if(can(x,'profile'))count(id,'profile');return ok}
  if(op==='followers')return s.users.filter(a=>a.following.includes(id)).map(person)
  if(op==='following')return x.following.map(i=>person(find(i)))
  if(op==='avatar'||op==='cover')return {download:x[op]||fail()}
@@ -398,7 +485,15 @@ async function api(s,path,method,h,q,b,browser){
  if(id==='read')items.forEach(x=>x.read=true)
  return {...page(items),unread:items.filter(x=>!x.read).length}
  }
- if(area==='views'){for(const p of posts)if(b.postIds.includes(p.id))toggle(p.views,me,true);return ok}
+ if(area==='views'&&add){
+  if(!Array.isArray(b.postIds)||b.postIds.length>50)fail(400)
+  for(const p of posts)if(b.postIds.includes(p.id)&&p.owner!==me){
+   if(p.paid&&(b.postIds.length!==1||!bill(p)))continue
+   toggle(p.views,me,true)
+   count(p.owner,'posts')
+  }
+  return ok
+ }
  if(area==='history')return page(posts.filter(p=>p[q.kind==='liked'?'likes':'bookmarks'].includes(me)).map(p=>({postId:p.id,at:p.createdAt,post:dto(p)})))
  const commentDto=({hearts=[],...c})=>({...c,mine:c.author.id===me,likes:hearts.length,liked:hearts.includes(me)})
  if(area==='comments'){
@@ -442,12 +537,16 @@ async function api(s,path,method,h,q,b,browser){
   const cover=b.cover?media(b.cover):undefined
   if(cover&&cover.kind!=='image')fail(400)
   const blocks=b.blocks.map(o=>{
-   if(!o||!['html','media','table','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
+   if(!o||!['quote','pull','html','media','table','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
    if(o.kind==='media'&&(!Array.isArray(o.files)||!o.files.length||o.files.length>4))fail(400)
    if(o.kind==='link'&&!/^https?:\/\//i.test(o.text)||o.kind==='post'&&!/^[a-z0-9-]{1,64}$/i.test(o.text))fail(400)
    if(o.kind==='table'&&(!Array.isArray(o.cells)||!o.cells.length||o.cells.length>10||
     o.cells.some(r=>!Array.isArray(r)||!r.length||r.length>10||r.length!==o.cells[0].length||r.some(c=>typeof c!=='string'))))fail(400)
    if(o.kind==='code'&&o.language!=null&&(typeof o.language!=='string'||!/^[a-z]{1,20}$/.test(o.language)))fail(400)
+   if(o.kind==='quote'||o.kind==='pull'){
+    if(o.author!=null&&(typeof o.author!=='string'||o.author.length>140)||o.accent!=null&&(typeof o.accent!=='string'||!/^#[a-f0-9]{6}$/i.test(o.accent)))fail(400)
+    return {id:o.id,kind:o.kind,text:o.text,author:o.author,accent:o.accent}
+   }
    return {cells:o.kind==='table'?o.cells:undefined,language:o.kind==='code'?o.language:undefined,id:o.id,kind:o.kind,text:o.text,files:o.kind==='media'?o.files.map(media):undefined}
   })
   const article={id:b.id,title:b.title,blocks,cover,updatedAt:now(),revision:b.revision+1}
@@ -459,7 +558,7 @@ async function api(s,path,method,h,q,b,browser){
  if(area==='posts'&&op!=='share'){
  if(!id&&add){const p=post(me,b.text||'',files([...(b.mediaIds||[]),...(b.fileIds||[])]));
   if(b.paid&&!pro)fail(403)
-  if(typeof p.text!=='string'||p.text.length>maxText)fail(413)
+  p.fold=validateFold(p.text,b.fold)
   checkBatch(p.media)
   p.ai=b.ai===true; p.paid=b.paid===true
   if(b.publishAt!=null){
@@ -478,6 +577,7 @@ async function api(s,path,method,h,q,b,browser){
    p.article=article
    s.articles[me]=myDrafts().filter(a=>a!==article)
   }
+  if(p.paid)launch(p,'post')
   if(b.publishAt)(s.queue??=[]).push(p)
   else {s.posts.unshift(p);mentions(p.text,{post:p})}
   return dto(p)
@@ -490,11 +590,11 @@ async function api(s,path,method,h,q,b,browser){
  const c={id:uid(),postId:id,author:person(u),text:b.text,createdAt:now(),rootId:parent?.rootId||parent?.id||null,replyTo:parent?{commentId:parent.id,person:parent.author}:null,replies:0}
  if(b.replyToId&&!parent)fail(404)
  if(parent)(p.comments.find(x=>x.id===parent.rootId)||parent).replies++
- p.comments.push(c);notify(p.owner,'comment',p);return commentDto(c)
+ p.comments.push(c);count(p.owner,'comments');notify(p.owner,'comment',p);return commentDto(c)
  }
- if(['like','bookmark','repost'].includes(op)){toggle(p[op+'s'],me,!del);if(!del&&op==='like')notify(p.owner,'like',p)}
+ if(['like','bookmark','repost'].includes(op)){if(add&&!p[op+'s'].includes(me))count(p.owner,op+'s');toggle(p[op+'s'],me,!del);if(!del&&op==='like')notify(p.owner,'like',p)}
  if(op==='hide'||op==='report')toggle(p.hidden,me,true)
- if(!op&&p.owner===me){if(del)s.posts=s.posts.filter(x=>x!==p);else if(!get){if(typeof b.text!=='string'||b.text.length>maxText)fail(413);p.text=b.text;p.editedAt=now()}}
+ if(!op&&p.owner===me){if(del)s.posts=s.posts.filter(x=>x!==p);else if(!get){p.fold=validateFold(b.text,b.fold===undefined?p.fold:b.fold);p.text=b.text;p.editedAt=now()}}
  return dto(p)
  }
  const joined=s.chats.filter(c=>c.members.includes(me))
@@ -881,7 +981,7 @@ async function api(s,path,method,h,q,b,browser){
    return {stories,person:person(a),mine:a.id===me,seen:stories.every(x=>x.seen)}
   }).filter(g=>g.stories.length).sort((a,b)=>Number(b.person.premium)-Number(a.person.premium))
   if(!pro){
-   const ads=live.filter(x=>x.ad&&x.owner!==me&&premium(find(x.owner)))
+   const ads=live.filter(x=>x.ad&&eligible(x))
    if(ads.length){
     let count=0
     for(const g of groups)g.stories=g.stories.flatMap(x=>++count%9?[x]:[x,story(ads[(count/9-1)%ads.length])])
@@ -902,11 +1002,11 @@ async function api(s,path,method,h,q,b,browser){
   try{const url=new URL(b.link);if(!['http:','https:'].includes(url.protocol)||url.href.length>2000)fail(400);link=url.href}catch{fail(400)}
  }
  checkBatch([file,overlay].filter(Boolean))
- const x={id:uid(),owner:me,hours,link,ad:b.ad===true,file,overlay,caption,studio:b.studio===true,kind:file.kind==='video'?'video':'photo',createdAt:now(),expiresAt:new Date(Date.now()+hours*3600000).toISOString(),views:[],reactions:{}};s.stories.unshift(x);mentions(caption+" "+String(b.labelText||"").slice(0,4000),{story:x});return story(x)}
+ const x={id:uid(),owner:me,hours,link,ad:b.ad===true,file,overlay,caption,studio:b.studio===true,kind:file.kind==='video'?'video':'photo',createdAt:now(),expiresAt:new Date(Date.now()+hours*3600000).toISOString(),views:[],reactions:{}};if(x.ad)launch(x,'story');s.stories.unshift(x);mentions(caption+" "+String(b.labelText||"").slice(0,4000),{story:x});return story(x)}
  const x=s.stories.find(x=>x.id===id)||fail()
- if(x.owner!==me&&(x.expiresAt<=now()||!can(find(x.owner),'posts')||pro&&x.ad))fail(404)
+ if(x.owner!==me&&(x.expiresAt<=now()||!can(find(x.owner),'posts')||x.ad&&!eligible(x)))fail(404)
  if(del&&x.owner===me)s.stories=s.stories.filter(i=>i!==x)
- if(op==='view'&&x.owner!==me){toggle(x.views,me,true);x.viewTimes??={};x.viewTimes[me]=now()}
+ if(op==='view'&&add&&x.owner!==me){if(x.ad&&!bill(x))return ok;count(x.owner,'stories');toggle(x.views,me,true);x.viewTimes??={};x.viewTimes[me]=now()}
  if(op==='viewers'&&(x.owner!==me||!pro&&x.expiresAt<=now()))fail(403)
  if(op==='viewers')return x.views.map(i=>({person:person(find(i)),viewedAt:x.viewTimes?.[i]||x.createdAt,reaction:x.reactions[i]}))
  if(op==='react')x.reactions[me]=b.reaction

@@ -1,3 +1,4 @@
+import {api} from "@/lib/api"
 import {highlighted} from "./mentions"
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -263,7 +264,15 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
   const [deleting, setDeleting] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const { data: overlay } = useFileUrl(story?.overlay?.id??null);
-  const { data: src } = useFileUrl(story?.file.id ?? null);
+  const [cleared,allow]=useState("")
+  const needsCheck=story?.ad&&!story.mine
+  const { data: src } = useFileUrl(!needsCheck||cleared===story.id?story?.file.id??null:null);
+  const seen=useRef("")
+  function recordView(){
+    if(!story||seen.current===story.id||document.hidden)return
+    seen.current=story.id
+    markStoryViewed(story)
+  }
   // Anything on top of the story (or a finger holding it) stops its clock.
   const stopped = paused || held || typing || viewers || deleting || !!story?.overlay&&!overlay;
 
@@ -296,10 +305,14 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
 
   // Seen as soon as it is on screen; a new story starts playing.
   useEffect(() => {
-    if (story) markStoryViewed(story);
+    seen.current=""
+    allow("")
+    let current=true
+    if(needsCheck)void api.get("/api/vibex/stories/"+story.id).then(()=>{if(current)allow(story.id)}).catch(()=>{if(current)nextStory()})
     setViewers(false)
     setProgress(0);
     setPaused(false);
+    return ()=>{current=false}
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Photos: a 5 s timer (requestAnimationFrame only while open and running). Videos: their own clock.
@@ -459,10 +472,10 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
                 if (Number.isFinite(v.duration) && v.duration > 0) setProgress(v.currentTime / v.duration);
               }}
               onEnded={nextStory}
-              data-testid="story-video"
+              onPlaying={recordView} data-testid="story-video"
             />
           ) : (
-            <img src={src} alt="" className={story.studio?"size-full object-cover":"size-full object-contain"} draggable={false} data-testid="story-image" />
+            <img onLoad={recordView} key={story.id} src={src} alt="" className={story.studio?"size-full object-cover":"size-full object-contain"} draggable={false} data-testid="story-image" />
           )}
           {overlay&&<img className="pointer-events-none absolute inset-0 size-full" alt="" src={overlay}/>}
           {story.caption&&<div className="story-subtitle">{highlighted(story.caption)}</div>}

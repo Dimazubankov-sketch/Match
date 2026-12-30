@@ -73,7 +73,7 @@ function excerpt(a: Draft) {
       .join(" ")
       .replace(/<\/(p|div|h2|h3|li)>/gi, " $&"),
   )
-  return doc.textContent?.trim() || ""
+  return [doc.textContent?.trim(),...a.blocks.filter(b=>b.kind==="quote"||b.kind==="pull").map(b=>b.text)].filter(Boolean).join(" ")
 }
 const ready = (a: Draft) =>
   !!a.title.trim() &&
@@ -201,8 +201,20 @@ function Embedded({ id }: { id: string }) {
     </div>
   )
 }
+function Quote({b,edit}:{b:Block;edit?:(v:Partial<Block>)=>void}){
+ const [collapsed,fold]=useState(false)
+ const pull=b.kind==="pull"
+ const accent=b.accent||"#3985fa"
+ return <div className={"article-quote"+(pull?" pull":"")} style={{"--quote":accent} as React.CSSProperties}>
+  {pull?<><span aria-hidden>“</span><span aria-hidden>”</span></>:<button type="button" className="quote-shrink" aria-label={collapsed?"Развернуть цитату":"Свернуть цитату"} onClick={()=>fold(!collapsed)}>{collapsed?"↗":"↘↖"}</button>}
+  {edit&&!collapsed?<><textarea placeholder="Текст цитаты" aria-label="Текст цитаты" rows={Math.max(2,b.text.split("\n").length)} value={b.text} onChange={e=>edit({text:e.target.value})}/>
+   <input placeholder="Автор" aria-label="Автор цитаты" maxLength={140} value={b.author||""} onChange={e=>edit({author:e.target.value})}/></>:
+   <><div className={collapsed?"truncate":"whitespace-pre-wrap"}>{b.text}</div>{b.author&&!collapsed&&<cite>{b.author}</cite>}</>}
+ </div>
+}
 function Piece({ b }: { b: Block }) {
   switch (b.kind) {
+    case "quote": case "pull": return <Quote b={b}/>
     case "media":
       return (
         <figure>
@@ -572,7 +584,7 @@ function Editor({
     saved = useRef(a),
     chain = useRef(Promise.resolve())
   const limit=useVibexMe().data?.person.premium?6000:3000
-  const count=a.title.length+a.blocks.reduce((n,b)=>n+(b.kind==="table"?b.cells!.flat().join(""):b.kind==="html"?b.text.replace(/<[^>]*>/g,"").replace(/&(?:\w+|#\d+);/g," "):b.kind==="post"?"":b.text).length,0)
+  const count=a.title.length+a.blocks.reduce((n,b)=>n+(b.author?.length||0)+(b.kind==="table"?b.cells!.flat().join(""):b.kind==="html"?b.text.replace(/<[^>]*>/g,"").replace(/&(?:\w+|#\d+);/g," "):b.kind==="post"?"":b.text).length,0)
   function save(d: Draft) {
     if(count>limit){note("Превышен лимит");return Promise.resolve()}
     const job = chain.current.then(async () => {
@@ -807,7 +819,14 @@ function Editor({
                     }}
                     change={(text) => change(b.id, { text })}
                   />
-                ) : b.kind === "media" || b.kind === "table" || b.kind === "code" ? (
+                ) : b.kind==="quote"||b.kind==="pull"?<>
+                  <Quote b={b} edit={patch=>change(b.id,patch)}/>
+                  <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
+                   <label className="mr-auto flex items-center gap-2">Цвет обводки<input type="color" className="w-8 h-7" value={b.accent||"#3985fa"} onChange={e=>change(b.id,{accent:e.target.value})}/></label>
+                   <button aria-label="Выше" onClick={()=>move(i,-1)}>↑</button><button aria-label="Ниже" onClick={()=>move(i,1)}>↓</button>
+                   <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><RiDeleteBinLine size={18}/></button>
+                  </div>
+                </> : b.kind === "media" || b.kind === "table" || b.kind === "code" ? (
                   <BlockTools
                     b={b}
                     save={(patch) => change(b.id, patch)}
@@ -873,7 +892,11 @@ function Editor({
       ) : (
         menu && (
           <div className="article-menu bg-surface shadow-float">
-            {menu === "plus" ? (
+            {(menu==="quotes"||menu==="plus")&&<>
+              <button onClick={()=>insert(block("quote"))}>Цитата</button>
+              <button onClick={()=>insert(block("pull"))}>Выносимая цитата</button>
+            </>}
+            {menu==="quotes"?null:menu === "plus" ? (
               <>
                 <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
                 {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
@@ -935,7 +958,7 @@ function Editor({
         <button className="text-sm" onClick={() => toggle("text")}>
           Основной текст ⌄
         </button>
-        <button aria-label="Цитата" onClick={() => format("formatBlock", "blockquote")}>
+        <button aria-label="Цитата" onClick={() => toggle("quotes")}>
           <RiDoubleQuotesL size={19} />
         </button>
         <button aria-label="Список" onClick={() => format("insertUnorderedList")}>

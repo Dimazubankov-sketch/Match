@@ -1,3 +1,4 @@
+import {PremiumCoin} from './premium-coin'
 import {useEffect,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {RiMapPin2Fill,RiTimeFill,RiReplyFill,RiShieldKeyholeFill,RiCheckboxMultipleFill,RiFlashlightFill,RiEyeFill,RiMegaphoneFill,RiCloseLine,RiCheckLine,RiVipCrownFill,RiStarFill,RiLinksFill,RiUploadCloud2Fill} from '@remixicon/react'
@@ -17,7 +18,7 @@ const perks=[
  [RiStarFill,'#447ef3','Истории в начале очереди','Приоритетный показ и срок от 6 до 48 часов вместо 24'],
  [RiEyeFill,'#3498df','Архив и галерея','Сохраняйте истории и смотрите список зрителей в архиве'],
  [RiLinksFill,'#29b595','Ссылки в историях','Переходы на сайт прямо из истории'],
- [RiMegaphoneFill,'#e6873d','Без рекламы и с продвижением','Лента и истории без рекламы. Свои публикации и истории можно продвигать с пометкой «Реклама»']
+ [RiMegaphoneFill,'#e6873d','Творческая студия','Аналитика профиля и рекламные кампании с выбором аудитории. Ваша лента и истории без рекламы']
 ] as const
 const limits=[['Закреплённые чаты и беседы','5','10'],['Знаков в посте или статье','3 000','6 000'],['Знаков в «О себе»','180','360'],['Аккаунты на устройстве','2','4'],['Файлы за раз','1 ГБ','4 ГБ']]
 
@@ -50,7 +51,7 @@ function Subscription(){
  return <div role="dialog" aria-modal="true" aria-label="Подписки" className="premium" data-gesture-owner="premium">
   <button aria-label="Закрыть подписки" className="pm-close" onClick={close}><RiCloseLine/></button>
   <main>
-   <section className="pm-art"><div role="img" aria-label="Match Premium. Расширенные возможности, больше свободы"/></section>
+   <section className="pm-art"><PremiumCoin/></section>
    <section className="pm-body">
     {active?<div className="pm-card pm-active"><RiVipCrownFill/><div><b>Premium подключён</b><small>{active.plan==='year'?'На год':'На месяц'} · до {new Date(active.until).toLocaleDateString('ru-RU')}</small></div></div>:
     <div className="pm-card" role="radiogroup" aria-label="Период подписки">
@@ -69,7 +70,7 @@ function Subscription(){
      {limits.map(row=><div key={row[0]}><span>{row[0]}</span><span>{row[1]}</span><strong>{row[2]}</strong></div>)}</div>
     <footer>
      {error&&<p role="alert">{error}</p>}
-     <button disabled={!me||busy} onClick={apply}>{busy?'Обновляем…':active?'Отказаться от подписки':plan==='year'?'Подключить за 2 999 ₽ на год':'Подключить за 299 ₽ на месяц'}</button>
+     <button className={active?"":"pm-join"} disabled={!me||busy} onClick={apply}>{busy?'Обновляем…':active?'Отказаться от подписки':plan==='year'?'Подключить за 2 999 ₽ на год':'Подключить за 299 ₽ на месяц'}</button>
      <small>Демо без списаний · {active?'Отключение сразу':'Отмена в любой момент'}</small>
     </footer>
    </section>

@@ -14,7 +14,7 @@ await import('./test.mjs')
  const {default:assert}=await import("node:assert/strict")
  const register=async name=>{
   const call=(path,body,headers={},method=body?"POST":"GET")=>fetch("https://match.test/api/vibex/"+path,{method,headers:{...(body?{"content-type":"application/json"}:{}),...headers},body:JSON.stringify(body)})
-  const r=await call("auth/register",{name,handle:name,phone:"+79"+Math.random().toFixed(9).slice(2),password:"match-test-only",birthday:"2000-01-01"})
+  const r=await call("auth/register",{name,handle:name,phone:"+79"+Math.random().toFixed(9).slice(2),password:crypto.randomUUID(),birthday:"2000-01-01"})
   const p=await r.json()
   assert.ok(p.sessionId)
   return {id:p.profileId,async run(path,body,status=200,method){
@@ -87,6 +87,7 @@ await import('./test.mjs')
  const publishAt=Date.now()+60000
  await a.run('posts',{text,paid:true},403)
  await a.run('premium',{plan:'year'})
+ await a.run('studio/deposit',{amount:1000})
  const post=await a.run("posts",{text,paid:true,ai:true,poll:{...poll,minutes:1},publishAt})
  const path="posts/"+post.id
  await b.run(path,undefined,404)

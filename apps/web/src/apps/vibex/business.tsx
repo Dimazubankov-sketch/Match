@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {RiMapPin2Fill,RiTimeLine,RiArrowDownSLine} from '@remixicon/react'
+import {RiMapPin2Line,RiMapPin2Fill,RiTimeLine,RiArrowDownSLine} from '@remixicon/react'
 import type {Business} from '@voidex/shared'
 type Point={lat:number;lon:number}
 type Place=NonNullable<Business['location']>
@@ -71,7 +71,7 @@ function Location({place,save}:{place?:Place|null;save:(v:Place|null)=>void}){
 export function BusinessEditor({value:v,onChange:set}:{value:Business;onChange:(b:Business)=>void}){
  const week=v.hours
  return <div className="business">
- <details><summary><RiMapPin2Fill/>Местоположение<RiArrowDownSLine/></summary><Location place={v.location} save={location=>set({...v,location})}/></details>
+ <details><summary><RiMapPin2Line/>Местоположение<RiArrowDownSLine/></summary><Location place={v.location} save={location=>set({...v,location})}/></details>
  <details><summary><RiTimeLine/>Часы работы<RiArrowDownSLine/></summary>
   <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={!!week} onChange={e=>set({...v,zone:localZone,hours:e.target.checked?days.map((_,i)=>i<5?['09:00','18:00']:null):null})}/>Показывать расписание</label>
   {week&&<><small>{v.zone} · одинаковое время означает круглосуточно</small>
@@ -83,6 +83,16 @@ export function BusinessEditor({value:v,onChange:set}:{value:Business;onChange:(
   })}</>}
  </details>
  </div>
+}
+// Keep the full search result for editing and navigation.
+function shortAddress(address:string){
+ const parts=address.split(',').map(s=>s.trim()).filter(Boolean)
+ if(parts.length<=3)return address
+ const house=parts.find(s=>/^\d{1,4}([а-яa-z]|\s?[к/]\s?\d+)?$/i.test(s))
+ const road=parts.find(s=>/(?:улица|ул\.|переулок|площадь|шоссе|проспект|проезд|бульвар|набережная|street|road|avenue)/i.test(s))
+ const city=parts.find(s=>s!==road&&s!==house&&parts.includes("городской округ "+s))
+ const rest=parts.filter(s=>s!==house&&s!==road&&!/округ|район|область|муниципал|республика|^\d+$|россия|области/i.test(s))
+ return [road||rest.shift(),house,city||rest[0]].filter(Boolean).join(', ')||parts.slice(0,2).join(', ')
 }
 export function BusinessCard({value:v}:{value:Business}){
  const [time,tick]=useState(new Date())
@@ -96,6 +106,6 @@ export function BusinessCard({value:v}:{value:Business}){
  return <div className="business text-left">
  {v.hours&&<details><summary><RiTimeLine/>Часы работы <span className={open?'text-green-500':'text-text-secondary'}>{open?'Открыто':'Закрыто'}</span><RiArrowDownSLine/></summary>
  {v.hours.map((d,i)=><div className={'flex justify-between py-1 '+(i===day?'font-bold':'')} key={i}>{days[i]}<span>{!d?'Выходной':d[0]===d[1]?'Круглосуточно':d.join(' – ')}</span></div>)}<small>{v.zone}</small></details>}
- {p&&<details open><summary><RiMapPin2Fill/><span className="min-w-0 flex-1 break-words">{p.address||coords(p)}</span><RiArrowDownSLine/></summary><WorldMap point={p}/><a className="block py-3 text-primary" href={'https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=17/'+p.lat+'/'+p.lon} target="_blank" rel="noreferrer">Открыть на карте ↗</a></details>}
+ {p&&<details open><summary><RiMapPin2Line/><span className="min-w-0 flex-1 line-clamp-2 break-words" title={p.address}>{shortAddress(p.address)||coords(p)}</span><RiArrowDownSLine/></summary><WorldMap point={p}/><a className="block py-3 text-primary" href={'https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=17/'+p.lat+'/'+p.lon} target="_blank" rel="noreferrer">Открыть на карте ↗</a></details>}
  </div>
 }

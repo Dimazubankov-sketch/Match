@@ -1,0 +1,38 @@
+.cs{position:fixed;inset:0;z-index:99998;background:color-mix(in srgb,var(--surface) 94%,#9088bc);color:var(--text);overflow:auto;overscroll-behavior:contain;font-size:16px;line-height:1.4}
+.cs main,.cs header{width:min(100%,760px);margin:auto;padding:14px}
+.cs main{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+.cs header{display:flex;position:sticky;top:0;align-items:center;gap:14px;padding-top:calc(12px + env(safe-area-inset-top));background:color-mix(in srgb,var(--surface) 78%,transparent);backdrop-filter:blur(24px);z-index:3;border-radius:0 0 22px 22px}
+.cs header button{border-radius:50%;background:var(--surface);box-shadow:0 2px 9px #34205318;padding:7px}
+.cs h1,.cs h2{font-weight:700;font-size:20px;letter-spacing:-.035em}
+.cs section{border-radius:22px;background:var(--surface);padding:18px;margin-bottom:14px;box-shadow:0 4px 18px #23164906}
+.cs small,.cs p{display:block;margin:5px 0;font-size:14px;font-weight:400;opacity:.68}
+.cs-nav{display:flex;align-items:center;width:100%;text-align:left;gap:14px;padding:14px 0;font-weight:600}
+.cs-nav i{border-radius:14px;color:white;background:linear-gradient(135deg,#6b89ff,#933ce7);padding:10px}
+.cs-nav+button i{background:linear-gradient(135deg,#ffb058,#ef596c)}
+.cs-nav span{flex:1}
+.cs-nav+.cs-nav,.cs-entry{border-top:1px solid #9993}
+.cs-tabs,.cs-pills{display:flex;gap:8px;overflow:auto;scrollbar-width:none;margin-bottom:14px}
+.cs-tabs{gap:20px}
+.cs-tabs button,.cs-pills button{white-space:nowrap;font-size:15px;font-weight:550;padding:8px 0}
+.cs-tabs button{opacity:.6;border-bottom:3px solid transparent}
+.cs-tabs button[aria-pressed=true]{opacity:1;border-color:currentColor}
+.cs-pills button{padding:7px 13px;border-radius:24px;background:#9992;color:inherit}
+.cs-pills button[aria-pressed=true],.cs-primary,.cs-wallet button{background:#7742e8;color:#fff}
+.cs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0}
+.cs-grid button{display:flex;flex-direction:column;align-items:start;text-align:left;border:1px solid #9994;border-radius:14px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+.cs-grid button[aria-pressed=true]{border-color:#9076ed;background:#9176ed10}
+.cs strong{display:block;font-size:28px;margin-top:auto;padding-top:6px}
+.cs-grid button span,.cs-graph{color:#9270ee}
+.cs-graph{width:100%;overflow:visible;touch-action:pan-y}
+.cs section.cs-wallet{color:#fff;background:linear-gradient(125deg,#402a92,#8144df 67%,#a25bef);padding:22px}
+.cs-wallet strong{font-size:36px}
+.cs-wallet form{display:flex;gap:10px;margin:14px 0}
+.cs form :is(input,select){background:#9992;color:var(--text);width:100%;min-width:0;border-radius:14px;padding:12px;font-size:16px}
+.cs form label{font-size:14px;display:grid;gap:5px}
+.cs form select option{background:var(--surface)}
+.cs .cs-wallet input{color:white;background:#ffffff27;flex:1}
+.cs-primary,.cs-wallet button{border-radius:24px;padding:12px 20px;font-weight:600}
+.cs-wallet button{color:#6936cd;background:white}
+.cs-primary{margin-top:12px;width:100%}
+.cs-entry{padding:16px 0 6px;margin-top:14px;overflow-wrap:anywhere}
+.cs [role=status]{position:sticky;top:calc(85px + env(safe-area-inset-top));background:var(--surface);margin-bottom:12px;padding:12px;border-radius:16px;box-shadow:0 3px 12px #22133318;z-index:2}

@@ -1,5 +1,4 @@
-import {useVibexMe} from './data'
-import {RiArticleLine,RiVipCrownLine,RiMovie2Line,RiArrowRightSLine} from "@remixicon/react"
+import {RiArticleLine,RiClapperboardLine} from "@remixicon/react"
 import { useState, type ComponentType } from "react";
 import {
   RiChat3Line,
@@ -39,6 +38,7 @@ interface Row {
  * a tap on the screen beside it or Esc) and the row above «Настройки» on PC.
  */
 const MAIN: Row[] = [
+  { key: "me", label: "vibex.nav.profile", icon: RiUser3Line },
 
   { key: "feed", label: "vibex.nav.home", icon: RiHome5Line },
   { key: "chats", label: "vibex.nav.messages", icon: RiChat3Line },
@@ -54,7 +54,7 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
   const go = useVibex((s) => s.go);
   const unread = (useChats().data ?? []).reduce((n, c) => n + c.unread, 0);
   const activityUnread = useActivityCount().data?.unread ?? 0;
-  const person=useVibexMe().data?.person
+  const showStudio=useVibex(s=>s.showStudio)
   const showPremium=useVibex(s=>s.showPremium)
   const showArticles=useVibex(s=>s.showArticles)
   const rail = variant === "rail";
@@ -112,8 +112,8 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
       <BrandRow drag={variant === "rail"} className={cx("flex items-center pb-2", collapsed ? "flex-col gap-2 pt-1" : "justify-between pl-1.5")}>
         <div className="flex items-center gap-2" data-system-ui>
           {/* Update 6 · D1: the mark itself, without the app tile behind it. */}
-          <VibexMark className="size-8" />
-          {!collapsed && <span className="text-[20px] font-bold tracking-tight text-text">{t("vibex.title")}</span>}
+          <VibexMark className="size-10" />
+          {!collapsed && <span className="text-[24px] font-bold tracking-[-0.055em] text-text">{t("vibex.title")}</span>}
         </div>
         {variant === "drawer" ? (
           <button
@@ -121,10 +121,10 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
             onClick={() => setAccounts(true)}
             aria-label={t("vibex.accounts.open")}
             title={t("vibex.accounts.open")}
-            className="flex size-10 items-center justify-center rounded-full text-text transition hover:bg-surface-hover"
+            className="flex size-11 items-center justify-center rounded-full border border-border bg-surface text-text shadow-tile transition hover:bg-surface-hover"
             data-testid="vibex-accounts-open"
           >
-            <AccountPlusIcon className="size-[26px] text-text-secondary" />
+            <svg aria-hidden className="size-[26px] text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="8" r="4.5"/><path d="M2 21v-1a8 6 0 0 1 16 0v1H2ZM20 2v6m-3-3h6"/></svg>
           </button>
         ) : (
           <button
@@ -141,10 +141,6 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
         )}
       </BrandRow>
 
-      <button type="button" data-testid="vibex-nav-me" onClick={()=>pick("me")} aria-label="Мой профиль" className={"match-myprofile "+(collapsed?"justify-center":"px-3")}>
-        <img src="/icon.jpeg" alt="" className="size-10 rounded-[13px]"/>
-        {!collapsed&&<><span className="min-w-0 flex-1 text-left font-semibold">Мой профиль<small className="block truncate text-sm font-normal text-text-secondary">{person?.address}</small></span><RiArrowRightSLine size={18}/></>}
-      </button>
       <nav className="flex shrink-0 flex-col gap-0.5" data-testid="vibex-nav">
         {MAIN.map(item)}
         <button type="button" aria-label="Статьи" onClick={()=>{onClose?.();showArticles(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
@@ -155,10 +151,10 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
           {!collapsed&&"Боты"}
         </button>
         <button type="button" aria-label="Подписки" onClick={()=>{onClose?.();showPremium(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
-          <RiVipCrownLine className="size-[22px] text-primary"/>{!collapsed&&"Подписки"}
+          <svg aria-hidden className="size-[22px] text-text-secondary" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="none"><path d="M4 19 2 7l6 4 4-7 4 7 6-4-2 12Z"/></svg>{!collapsed&&"Подписки"}
         </button>
-        <button type="button" aria-label="Творческая студия" aria-disabled="true" className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
-          <RiMovie2Line className="size-[22px] text-text-secondary"/>{!collapsed&&"Творческая студия"}
+        <button type="button" aria-label="Творческая студия" onClick={()=>{onClose?.();showStudio(true)}} className={cx("hover:bg-surface-hover flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
+          <RiClapperboardLine className="size-[22px] text-text-secondary"/>{!collapsed&&"Творческая студия"}
         </button>
       </nav>
       {/* Settings sits at the bottom: the free space is between the sections and it, not under it. */}

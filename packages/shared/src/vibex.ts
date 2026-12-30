@@ -76,12 +76,12 @@ export interface VibexFileDto {
 export type PollDraft = {minutes:number;multiple?:boolean;changeable?:boolean;shuffle?:boolean;quiz?:boolean;limited?:boolean;followers?:boolean;countries?:string[];options:{label:string;correct?:boolean;photo?:VibexFileDto;busy?:boolean}[]}
 export type PollResult = Omit<PollDraft,"minutes"> & {id:string;endsAt:number;counts:number[];total:number;choices:number[];reason?:string;choice:number|null}
 
-export type ArticleBlock={id:string;cells?:string[][];language?:string;kind:"html"|"media"|"table"|"code"|"math"|"line"|"link"|"post";text:string;files?:VibexFileDto[]}
+export type ArticleBlock={id:string;cells?:string[][];language?:string;author?:string;accent?:string;kind:"quote"|"pull"|"html"|"media"|"table"|"code"|"math"|"line"|"link"|"post";text:string;files?:VibexFileDto[]}
 export type ArticleDraft={id:string;title:string;cover?:VibexFileDto;blocks:ArticleBlock[];updatedAt?:string;revision:number}
 
 export interface VibexPostDto {
   article?:ArticleDraft;
-  paid?:boolean; ai?:boolean;
+  paid?:boolean; ai?:boolean; fold?:{title:string;body:string}|null;
   poll?: PollResult;
   id: string;
   kind: "post" | "repost";

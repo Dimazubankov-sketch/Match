@@ -102,8 +102,8 @@ export function PushDrawer({
         <motion.div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`${testId}-content`}>
           {children}
         </motion.div>
+        {testId==="vibex-drawer" && <motion.div aria-hidden className="pointer-events-none absolute inset-0 z-[69] bg-surface/55" style={{opacity:progress}}/>}
         {open && (
-          // The visible part of the screen: a tap closes the menu. Transparent: the screen is never dimmed.
           <button
             type="button"
             // touch-none: a swipe here is the drawer's (the browser must not claim it and cancel the pointer).

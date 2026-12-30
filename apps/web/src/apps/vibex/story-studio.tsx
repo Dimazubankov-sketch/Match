@@ -1,3 +1,4 @@
+import {useAdWallet} from "./creator-studio"
 import {Mentions} from "./mentions"
 import {useEffect,useRef,useState,useLayoutEffect,type PointerEvent} from "react"
 import {createPortal} from "react-dom"
@@ -230,6 +231,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  const [labels,setLabels]=useState<Label[]>([]),[draft,edit]=useState<Label|null>(media==="blank"?blank:null)
  const pro=useVibexMe().data?.person.premium
  const [options,tune]=useState(false),[hours,duration]=useState(24),[link,setLink]=useState(''),[ad,promote]=useState(false)
+ const wallet=useAdWallet(!!pro&&(options||ad))
  const [caption,describe]=useState(""),[strokes,ink]=useState<Stroke[]>([])
  const [drawing,draw]=useState(false),[color,paint]=useState("#ffffff"),[size,resize]=useState(14),[brush,pen]=useState(0)
  const [stickers,show]=useState(false),[collapsed,collapse]=useState(false),[bg,background]=useState(0)
@@ -290,6 +292,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  }
  async function post(){
   if(!ready||busy!==null||publishing.current)return
+  if(ad&&!wallet.ready){err(wallet.hint);return}
   if(media==="blank"&&!labels.length&&!strokes.length){edit(blank());return}
   const href=pro?(link.trim()||caption.match(/https?:\/\/[^\s]+/i)?.[0]||''):''
   if(href){try{if(!['http:','https:'].includes(new URL(href).protocol))throw Error()}catch{err("Укажите ссылку с https://");return}}
@@ -334,7 +337,8 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
     {pro&&options&&<div className="story-options">
      <label>Время показа<select aria-label="Время показа" value={hours} onChange={e=>duration(+e.target.value)}>{Array.from({length:43},(_,i)=>i+6).map(h=><option key={h} value={h}>{h} ч</option>)}</select></label>
      <input type="url" maxLength={2000} placeholder="Ссылка https://…" value={link} onChange={e=>setLink(e.target.value)}/>
-     <label>Реклама<input type="checkbox" checked={ad} onChange={e=>promote(e.target.checked)}/></label>
+     <small className="block text-sm">{wallet.hint}</small>
+     <label>Реклама<input type="checkbox" disabled={!ad&&!wallet.ready} checked={ad} onChange={e=>promote(e.target.checked)}/></label>
      <button onClick={()=>tune(false)}>Готово</button>
     </div>}
     <Mentions field="caption" value={caption} change={describe} bottom={65}/><input data-mention="caption" className="st-caption" placeholder="Добавьте подпись…" value={caption} maxLength={260} onChange={e=>describe(e.target.value)}/>

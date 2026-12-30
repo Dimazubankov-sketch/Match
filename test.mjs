@@ -1,8 +1,11 @@
 import {readFileSync} from "node:fs"
 import assert from 'node:assert/strict'
 const root='http://127.0.0.1:'+(process.env.PORT||3000)+'/api/vibex'
+// All accounts exist only in the test bucket. Generate fresh inputs on every run.
+const password=crypto.randomUUID(),newPassword=crypto.randomUUID()
+const testPhone=()=>'+7'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0')
 async function guest(name){
- const res=await fetch(root+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone:'+7'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0'),birthday:'2000-01-01',password:'match-test-only',handle:"@"+name+"_"+crypto.randomUUID().slice(0,5)})})
+ const res=await fetch(root+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone:testPhone(),birthday:'2000-01-01',password,handle:"@"+name+"_"+crypto.randomUUID().slice(0,5)})})
  const p=await res.json()
  assert.ok(p.sessionId,JSON.stringify(p))
  const cookie=res.headers.get('set-cookie').split(';')[0]
@@ -285,15 +288,14 @@ await a.run('/devices/approve',exp,a.p.sessionId,410)
 Date.now=time
 console.log('Browser binding, expiry, single-use QR, revocation OK')
 const phone=(await a.run('/me')).phone
-const password='match-test-only'
 assert.ok(phone)
 assert.equal((await b.run('/people/'+a.p.profileId)).phone,undefined)
-await b.run('/auth/login/password',{phone,password:'incorrect'},b.p.sessionId,403)
+await b.run('/auth/login/password',{phone,password:crypto.randomUUID()},b.p.sessionId,403)
 const login=await b.run('/auth/login/password',{phone,password})
 assert.equal(login.profileId,a.p.profileId)
-await a.run('/account/password',{current:password,password:'changed-for-test'})
+await a.run('/account/password',{current:password,password:newPassword})
 await b.run('/auth/login/password',{phone,password},b.p.sessionId,403)
-await b.run('/auth/login/password',{phone,password:'changed-for-test'})
+await b.run('/auth/login/password',{phone,password:newPassword})
 await a.run('/account/bind',{phone,password},a.p.sessionId,400)
 await a.run('/devices/'+login.sessionId,undefined,a.p.sessionId,200,'DELETE')
 const challenge=await b.run('/auth/login/bot',{phone})
@@ -403,8 +405,32 @@ assert.equal((await demo.run('/me')).phone,own.phone)
  assert.equal((await reader.run(dm+'/tasks/'+todo.id,{index:0,done:true})).tasks[0].done,true)
  await author.run(dm+'/appearance',{privacy:true})
  await reader.run('/messages/forward',{messageIds:[todo.id],conversationIds:[todo.conversationId]},undefined,403)
+ await reader.run('/studio',undefined,undefined,403)
+ await check('/posts',{text:'Нет денег',paid:true},402)
+ await check('/stories',{fileId:file.id,ad:true},402)
+ await check('/studio/deposit',{amount:-100},400)
+ await author.run('/studio/deposit',{amount:300})
+ await author.run('/studio/settings',{topic:'Дизайн',price:100,hours:1})
  const promoted=await author.run('/posts',{text:'Продвижение',paid:true})
- assert.ok((await reader.run('/feed')).items.some(x=>x.id===promoted.id))
+ const visible=async()=> (await reader.run('/feed')).items.some(x=>x.id===promoted.id)
+ assert.ok(!await visible())
+ await reader.run('/interests',{topics:['Дизайн']})
+ assert.ok(await visible())
+ const stats=()=>author.run('/studio')
+ assert.equal((await stats()).balance,300)
+ const pause=paused=>author.run('/studio/pause/'+promoted.id,{paused})
+ await pause(true)
+ assert.ok(!await visible())
+ await pause(false)
+ const view={postIds:[promoted.id],event:crypto.randomUUID()}
+ await reader.run('/views',view)
+ await reader.run('/views',view)
+ assert.equal((await stats()).balance,200)
+ await reader.run('/people/'+author.p.profileId+'/visit',{})
+ assert.equal((await stats()).metrics[(await stats()).today].profile,1)
+ const fold={title:'Подробнее',body:'Скрытый текст'}
+ assert.deepEqual((await author.run('/posts',{text:'',fold})).fold,fold)
+ await check('/posts',{text:'x'.repeat(5999),fold},413)
  assert.ok(!(await author.run('/feed')).items.some(x=>x.paid))
  await author.run('/stories',{fileId:file.id,ad:true})
  let featured
@@ -413,6 +439,14 @@ assert.equal((await demo.run('/me')).phone,own.phone)
  const stories=groups.flatMap(g=>g.stories)
  assert.ok(groups[0].person.premium)
  assert.ok(stories[9].ad)
+ await reader.run('/stories/'+stories[9].id+'/view',{event:crypto.randomUUID()})
+ assert.equal((await stats()).balance,100)
+ await reader.run('/views',{...view,event:crypto.randomUUID()})
+ assert.equal((await stats()).balance,0)
+ assert.ok(!await visible())
+ assert.ok(!(await reader.run('/stories')).flatMap(x=>x.stories).some(x=>x.ad))
+ await author.run('/studio/deposit',{amount:200})
+ assert.ok(await visible())
  assert.equal(featured.link,'https://example.org/page')
  const path='/stories/'+featured.id
  await reader.run(path+'/view',{})
@@ -421,6 +455,7 @@ assert.equal((await demo.run('/me')).phone,own.phone)
  const clock=Date.now
  try{
   Date.now=()=>clock()+7*3600000
+  assert.ok(!await visible())
   assert.ok((await author.run('/stories/archive')).some(s=>s.id===featured.id))
   assert.equal((await author.run(path+'/viewers')).length,1)
   await author.run('/premium',{plan:'cancel'})
@@ -446,11 +481,16 @@ assert.equal((await demo.run('/me')).phone,own.phone)
 }
 {
  const user=await guest('Лимиты')
- const create=(n,status)=>user.run('/auth/register',{name:'Аккаунт '+n,phone:'+1202555013'+n,handle:'account_test_'+n,birthday:'2000-01-01',password:'match-test-only'},undefined,status)
+ const create=(n,status)=>user.run('/auth/register',{name:'Аккаунт '+n,phone:testPhone(),handle:'account_test_'+n,birthday:'2000-01-01',password},undefined,status)
  await create(2,200)
  await create(3,409)
  const draft={id:'testlimits',title:'Тест',revision:0,blocks:[{kind:'html',text:'<p>'+'а'.repeat(3000)+'</p>',id:'testblock'}]}
  await user.run('/articles',draft,undefined,413)
+ const quotes={...draft,id:'testquotes',blocks:['quote','pull'].map(kind=>({kind,id:kind,text:'Слова',author:'Автор',accent:'#2090bb'}))}
+ await user.run('/articles',{...quotes,blocks:[{...quotes.blocks[0],accent:'red;'}]},undefined,400)
+ await user.run('/articles',quotes)
+ const published=await user.run('/posts',{text:'',articleId:quotes.id,articleRevision:1})
+ assert.deepEqual(published.article.blocks,quotes.blocks)
  await user.run('/premium',{plan:'month'})
  await create(3,200);await create(4,200);await create(5,409)
  assert.equal((await user.run('/auth/profiles')).length,4)

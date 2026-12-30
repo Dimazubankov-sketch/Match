@@ -616,3 +616,10 @@ body:has(> .article-surface) > #root {
 .article-piece:not(:last-child) .article-edit:empty:not(:focus):before {
   content: none;
 }
+.article-quote{position:relative;border-radius:9px;background:color-mix(in srgb,var(--quote) 13%,transparent);border-left:3px solid var(--quote);padding:6px 36px 6px 10px;line-height:1.32;overflow-wrap:anywhere;margin:12px 0}
+.article-quote.pull{width:74%;margin-inline:auto;text-align:center;font-style:italic;border:0;padding:10px 24px}
+.article-quote.pull>span{position:absolute;font:900 32px/1 Georgia;color:var(--quote);top:3px;left:6px}
+.article-quote.pull>span+span{top:auto;left:auto;bottom:-6px;right:6px}
+.article-quote :is(textarea,input){display:block;width:100%;text-align:inherit;font:inherit;outline:none;resize:none;field-sizing:content;background:none}
+.article-quote :is(cite,input){display:block;font-weight:600;opacity:.65}
+.quote-shrink{position:absolute;right:7px;top:6px;color:var(--quote);font-size:13px}

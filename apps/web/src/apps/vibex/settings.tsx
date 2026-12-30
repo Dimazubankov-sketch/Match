@@ -1,3 +1,4 @@
+import {Interests} from "./creator-studio"
 import {Legal} from "./legal"
 import {StoryArchive} from "./stories"
 import {RiInformationLine,RiArchiveLine,RiCalendarLine,RiMapPinLine} from "@remixicon/react"
@@ -134,6 +135,7 @@ export function VibexSettingsScreen() {
           testId="vs-presence"
         />
         {me.data?.person.premium&&<Toggle label="Всегда в сети" checked={!!s.privacy.alwaysOnline} onChange={alwaysOnline=>privacy({alwaysOnline,presence:alwaysOnline?"everyone":s.privacy.presence})} testId="vs-online" />}
+        <Interests/>
         <Blocked ids={s.privacy.blocked} onUnblock={(id) => privacy({ blocked: s.privacy.blocked.filter((x) => x !== id) })} />
       </Group>}
 

@@ -44,6 +44,7 @@ import { DRAWER_WIDTH, SidebarPanel } from "./sidebar";
 import { PushDrawer } from "@/ui/push-drawer";
 import { VibexAuthScreen } from "./auth-screen";
 import { PROFILES_KEY, useVibexProfiles, useVibexSession, vibexAuth } from "./vibex-session";
+import {CreatorStudio} from './creator-studio'
 import {PremiumPage} from './premium'
 import { personByHandle, useActivityCount, useChats, useFeed, useFollow, useSuggested, useUpdateSettings, useVibexMe } from "./data";
 import { VibexHeader, VibexSearchButton, VibexTitle } from "./header";
@@ -153,7 +154,7 @@ function VibexShell() {
       <PublicationViewerHost />
       <CommentsScreen />
       <Approval/>
-      <PostComposer /><PremiumPage/>
+      <PostComposer /><CreatorStudio/><PremiumPage/>
       <ShareSheet />
     </div>
   );

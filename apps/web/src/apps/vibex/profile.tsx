@@ -1,3 +1,4 @@
+import {api} from "@/lib/api"
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -417,7 +418,7 @@ function ProfileTabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   const line = <span className="absolute inset-x-[18%] -bottom-1.5 h-[3px] rounded-full bg-primary" aria-hidden />;
 
   return (
-    <div ref={wrap} className="sticky top-0 z-10" data-testid="profile-tabs-wrap">
+    <div ref={wrap} className="relative z-10" data-testid="profile-tabs-wrap">
       <div className="flex items-stretch rounded-[22px] border border-border/60 bg-surface/95 p-1.5 shadow-tile backdrop-blur" role="tablist" data-testid="profile-tabs">
         {(
           [
@@ -810,6 +811,12 @@ export function PersonPage({ id }: { id: string }) {
   const reposts = usePersonPosts(id, "repost", tab === "reposts");
   const [editing, setEditing] = useState(false);
   if (profile.isError) return <EmptyState icon={<RiUserSearchLine className="size-7" />} title={t("vibex.person.unavailable")} />;
+  const visit=profile.data&&!profile.data.me&&profile.data.visible?profile.data.person.id:null
+  useEffect(()=>{
+    if(!visit)return
+    const timer=setTimeout(()=>{if(!document.hidden)void api.post("/api/vibex/people/"+visit+"/visit").catch(()=>{})},400)
+    return ()=>clearTimeout(timer)
+  },[visit])
   const title = profile.data?.person.name ?? "";
   return (
     <div className="flex flex-col gap-3" data-testid="person-page">
