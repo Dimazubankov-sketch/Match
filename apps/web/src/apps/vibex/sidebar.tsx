@@ -1,4 +1,4 @@
-import {RiArticleLine,RiClapperboardLine} from "@remixicon/react"
+import {RiArticleLine,RiRocket2Line} from "@remixicon/react"
 import { useState, type ComponentType } from "react";
 import {
   RiChat3Line,
@@ -154,7 +154,7 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
           <svg aria-hidden className="size-[22px] text-text-secondary" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="none"><path d="M4 19 2 7l6 4 4-7 4 7 6-4-2 12Z"/></svg>{!collapsed&&"Подписки"}
         </button>
         <button type="button" aria-label="Творческая студия" onClick={()=>{onClose?.();showStudio(true)}} className={cx("hover:bg-surface-hover flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
-          <RiClapperboardLine className="size-[22px] text-text-secondary"/>{!collapsed&&"Творческая студия"}
+          <RiRocket2Line className="size-[22px] text-text-secondary"/>{!collapsed&&"Творческая студия"}
         </button>
       </nav>
       {/* Settings sits at the bottom: the free space is between the sections and it, not under it. */}

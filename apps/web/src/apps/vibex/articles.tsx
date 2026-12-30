@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react"
 import { createPortal } from "react-dom"
 import DOMPurify from "dompurify"
 import {
+  RiArrowGoBackLine, RiArrowGoForwardLine, RiEyeLine,
   RiArrowLeftSLine,
   RiArticleLine,
   RiImageAddLine,
@@ -76,7 +77,7 @@ function excerpt(a: Draft) {
   return [doc.textContent?.trim(),...a.blocks.filter(b=>b.kind==="quote"||b.kind==="pull").map(b=>b.text)].filter(Boolean).join(" ")
 }
 const ready = (a: Draft) =>
-  !!a.title.trim() &&
+  !!a.title.trim() && a.blocks.every(b=>b.kind!=="fold" || (b.heading?.trim() && b.text.trim())) &&
   (!!excerpt(a) ||
     a.blocks.some((b) => b.cells?.some((row) => row.some((v) => v.trim()))) ||
     a.blocks.some((b) => b.kind === "media" || (b.kind !== "html" && b.text.trim())))
@@ -143,7 +144,7 @@ export function ArticleCard({ post }: { post: Post }) {
           <RiArticleLine size={15} />
           Статья
         </span>
-        <strong className="relative my-1 line-clamp-3 text-xl leading-tight">{a.title}</strong>
+        <strong className="relative my-1 line-clamp-2 text-xl leading-tight">{a.title}</strong>
         <span className="relative line-clamp-2 text-sm leading-snug text-white/75">{snippet}</span>
       </button>
       {opened && <Reader article={a} author={post.author.name} back={() => open(false)} />}
@@ -214,6 +215,10 @@ function Quote({b,edit}:{b:Block;edit?:(v:Partial<Block>)=>void}){
 }
 function Piece({ b }: { b: Block }) {
   switch (b.kind) {
+    case "fold": return <details className="article-fold">
+      <summary>{b.heading}</summary>
+      <div className="mt-2 whitespace-pre-wrap">{b.text}</div>
+    </details>
     case "quote": case "pull": return <Quote b={b}/>
     case "media":
       return (
@@ -569,7 +574,30 @@ function Editor({
 }: SelectionProps & { initial: Draft; back: (draft: Draft) => void }) {
   const me = useVibexSelf()!
   const create = useCreatePost()
-  const [a, update] = useState(() => upgrade(initial)),
+  const [history, setHistory] = useState(() => ({
+    drafts: [upgrade(initial)], index: 0, restore: 0
+  }))
+  const a = history.drafts[history.index]!
+  function update(value: Draft | ((previous: Draft) => Draft)) {
+    setHistory(h => {
+      const before = h.drafts[h.index]!
+      const after = typeof value === "function" ? value(before) : value
+      if (after === before) return h
+      const drafts = h.drafts.slice(Math.max(0,h.index-99), h.index+1)
+      drafts.push(after)
+      return { ...h, drafts, index: drafts.length-1 }
+    })
+  }
+  function step(delta: number) {
+    const index = history.index + delta
+    const draft = history.drafts[index]
+    if (!draft || busy) return
+    field.current = null
+    if (!draft.blocks.some(b => b.id === anchor.current)) anchor.current = draft.blocks[0]!.id
+    open("")
+    setHistory({...history, index, restore: history.restore+1})
+  }
+  const
     [preview, show] = useState(false),
     [busy, lock] = useState(false)
   const [status, note] = useState(initial.revision ? "Сохранено" : "Черновик")
@@ -584,9 +612,11 @@ function Editor({
     saved = useRef(a),
     chain = useRef(Promise.resolve())
   const limit=useVibexMe().data?.person.premium?6000:3000
-  const count=a.title.length+a.blocks.reduce((n,b)=>n+(b.author?.length||0)+(b.kind==="table"?b.cells!.flat().join(""):b.kind==="html"?b.text.replace(/<[^>]*>/g,"").replace(/&(?:\w+|#\d+);/g," "):b.kind==="post"?"":b.text).length,0)
+  const count=a.title.length+a.blocks.reduce((n,b)=>n+(b.heading?.length||0)+(b.author?.length||0)+(b.kind==="table"?b.cells!.flat().join(""):b.kind==="html"?b.text.replace(/<[^>]*>/g,"").replace(/&(?:\w+|#\d+);/g," "):b.kind==="post"?"":b.text).length,0)
+  const queued = useRef(a)
   function save(d: Draft) {
     if(count>limit){note("Превышен лимит");return Promise.resolve()}
+    queued.current = d
     const job = chain.current.then(async () => {
       if (saved.current === d) return
       note("Сохраняем…")
@@ -599,7 +629,7 @@ function Editor({
     return job
   }
   useEffect(() => {
-    if (a === saved.current) return
+    if (a === queued.current) return
     note("Изменено")
     const timer = setTimeout(() => void save(a), 700)
     function flush() {
@@ -629,7 +659,11 @@ function Editor({
     }
   }
   function change(id: string, changes: Partial<Block>) {
-    update((prev) => ({ ...prev, blocks: prev.blocks.map((b) => (b.id === id ? { ...b, ...changes } : b)) }))
+    update(prev => {
+      const current = prev.blocks.find(b=>b.id===id)
+      if (!current || (Object.keys(changes) as (keyof Block)[]).every(k=>current[k]===changes[k])) return prev
+      return {...prev, blocks:prev.blocks.map(b=>b===current ? {...b,...changes} : b)}
+    })
   }
   function removeBlock(i: number) {
     const blocks = a.blocks.slice()
@@ -731,16 +765,24 @@ function Editor({
     <Surface back={() => (menu ? open("") : finish("back"))}>
       <header className="article-bar">
         <Back go={() => finish("back")} />
+        <div className="article-history">
+          <button aria-label="Отменить действие" disabled={!history.index || busy} onClick={()=>step(-1)}><RiArrowGoBackLine size={20}/></button>
+          <button aria-label="Повторить действие" disabled={history.index===history.drafts.length-1 || busy} onClick={()=>step(1)}><RiArrowGoForwardLine size={20}/></button>
+        </div>
         <small className="mr-auto truncate text-text-secondary"><span className={count>limit?"text-red-500":""}>{count} / {limit}</span> · {status}</small>
         <button
           className="rounded-full bg-surface-secondary px-3 text-sm font-medium"
-          onClick={() => show(true)}
+          aria-label="Предпросмотр" onClick={() => show(true)}
         >
-          Предпросмотр
+          <span className="hidden sm:inline">Предпросмотр</span><RiEyeLine className="sm:hidden" size={18}/>
         </button>
         {fromPost && submit}
       </header>
-      <div className="article-scroll" onClick={() => open("")}>
+      <div className="article-scroll" onClick={() => open("")} onKeyDown={e=>{
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || !["KeyZ","KeyY"].includes(e.code)) return
+        e.preventDefault()
+        step(e.shiftKey || e.code==="KeyY" ? 1 : -1)
+      }}>
         <div className="mx-auto max-w-[740px]">
           <input
             ref={cover}
@@ -811,7 +853,7 @@ function Editor({
             {a.blocks.map((b, i) => (
               <div key={b.id} id={"piece-" + b.id} className="article-piece">
                 {b.kind === "html" ? (
-                  <TextArea
+                  <TextArea key={history.restore}
                     b={b}
                     focus={(el) => {
                       field.current = el
@@ -819,7 +861,17 @@ function Editor({
                     }}
                     change={(text) => change(b.id, { text })}
                   />
-                ) : b.kind==="quote"||b.kind==="pull"?<>
+                ) : b.kind==="fold" ? <>
+                  <div className="article-fold" onFocus={()=>{anchor.current=b.id;field.current=null}}>
+                    <input className="font-semibold" aria-label="Заголовок блока" maxLength={140} placeholder="Заголовок блока" value={b.heading} onChange={e=>change(b.id,{heading:e.target.value})}/>
+                    <textarea aria-label="Текст блока" placeholder="Скрытый текст" value={b.text} onChange={e=>change(b.id,{text:e.target.value})}/>
+                  </div>
+                  <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
+                    <button aria-label="Выше" onClick={()=>move(i,-1)}>↑</button>
+                    <button aria-label="Ниже" onClick={()=>move(i,1)}>↓</button>
+                    <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><RiDeleteBinLine size={18}/></button>
+                  </div>
+                </> : b.kind==="quote"||b.kind==="pull"?<>
                   <Quote b={b} edit={patch=>change(b.id,patch)}/>
                   <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
                    <label className="mr-auto flex items-center gap-2">Цвет обводки<input type="color" className="w-8 h-7" value={b.accent||"#3985fa"} onChange={e=>change(b.id,{accent:e.target.value})}/></label>
@@ -898,6 +950,7 @@ function Editor({
             </>}
             {menu==="quotes"?null:menu === "plus" ? (
               <>
+                <button onClick={()=>insert({...block("fold"),heading:""})}>Сворачиваемый блок</button>
                 <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
                 {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
                   <button key={k} onClick={() => (k === "Разделитель" ? insert(block("line")) : toggle(k))}>

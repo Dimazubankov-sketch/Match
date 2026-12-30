@@ -1,4 +1,3 @@
-import {PremiumCoin} from './premium-coin'
 import {useEffect,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {RiMapPin2Fill,RiTimeFill,RiReplyFill,RiShieldKeyholeFill,RiCheckboxMultipleFill,RiFlashlightFill,RiEyeFill,RiMegaphoneFill,RiCloseLine,RiCheckLine,RiVipCrownFill,RiStarFill,RiLinksFill,RiUploadCloud2Fill} from '@remixicon/react'
@@ -51,7 +50,7 @@ function Subscription(){
  return <div role="dialog" aria-modal="true" aria-label="Подписки" className="premium" data-gesture-owner="premium">
   <button aria-label="Закрыть подписки" className="pm-close" onClick={close}><RiCloseLine/></button>
   <main>
-   <section className="pm-art"><PremiumCoin/></section>
+   <section className="pm-art"><div role="img" aria-label="Match Premium. Расширенные возможности, больше свободы"/></section>
    <section className="pm-body">
     {active?<div className="pm-card pm-active"><RiVipCrownFill/><div><b>Premium подключён</b><small>{active.plan==='year'?'На год':'На месяц'} · до {new Date(active.until).toLocaleDateString('ru-RU')}</small></div></div>:
     <div className="pm-card" role="radiogroup" aria-label="Период подписки">

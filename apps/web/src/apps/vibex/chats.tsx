@@ -58,6 +58,7 @@ import {RiAddLine,RiCameraLine,RiArrowDownLine} from "@remixicon/react"
 import { ChatHeader } from "./chat-header";
 import { ChatInfo } from "./chat-info";
 import { ChatTopPanel } from "./chat-top-panel";
+import {liftMessage} from "./drag-message"
 import {TaskList,TaskEditor,Shortcuts} from "./chat-tools"
 import {useVibexMe} from "./data"
 import { useVibexSelf } from "./vibex-session";
@@ -591,6 +592,7 @@ function useNameOf(chat: VibexChatDto): NameOf {
 
 /** Step 2.10: what a message row asks its chat for (actions, multi-select). */
 interface BubbleActions {
+  onDragEdit?: (m: VibexMessageDto) => void;
   onReply: (m: VibexMessageDto) => void;
   /** Long press / right click (or the delete button, straight on the delete choice). */
   onMenu: (m: VibexMessageDto, el: HTMLElement, deleting?: boolean) => void;
@@ -630,7 +632,24 @@ function Bubble({
   const { selecting, selected, lifted } = actions;
   const openMenu = (deleting?: boolean) => actions.onMenu(msg, bubble.current ?? row.current!, deleting);
   // Phones: press and hold a message for its actions; a mouse uses the right click (and the hover buttons).
-  const hold = useHold({ onHold: (e) => !selecting && openMenu(), ms: 385 }).handlers;
+  const drag = useRef<(() => void) | null>(null)
+  const editable = !!(actions.onDragEdit && mine && msg.kind==="text" && msg.text && !msg.forwardedFrom && !msg.poll && !msg.tasks && !selecting)
+  useEffect(()=>{
+    const el = bubble.current
+    if (!el || !editable) return
+    const preventScroll = (e:TouchEvent) => {if(drag.current && e.cancelable)e.preventDefault()}
+    el.addEventListener("touchmove",preventScroll,{passive:false})
+    return ()=>{el.removeEventListener("touchmove",preventScroll);drag.current?.()}
+  },[editable,msg.id])
+  const hold = useHold({ onHold: e => {
+    if (selecting) return
+    const el = bubble.current
+    const input = el?.closest('[data-testid="conversation"]')?.querySelector<HTMLTextAreaElement>('textarea[data-mention="chat"]')
+    if (!editable || !el || !input || input.readOnly || !el.contains(e.target as Node)) return openMenu()
+    swipe.handlers.onPointerCancel()
+    if (e.pointerType === "mouse") swallowNextClick()
+    drag.current = liftMessage(e,el,input,msg.text,()=>actions.onDragEdit?.(msg),()=>openMenu(),()=>{drag.current=null})
+  }, ms: 385 }).handlers;
   // Step 2.10: swipe left to reply (players keep their own drags).
   const swipe = useSwipeReply(() => actions.onReply(msg), !selecting);
   // Step 2.12: photos / videos alone (no text, file, quote, author): the media group itself is the bubble,
@@ -704,6 +723,7 @@ function Bubble({
     ) : (
       <div
         ref={bubble}
+        style={editable ? {WebkitTouchCallout:"none",WebkitUserSelect:"none"} : undefined}
         data-voice={msg.kind==="voice"||undefined}
         className={cx(
           "flex flex-col gap-1.5 overflow-hidden",
@@ -776,7 +796,7 @@ function Bubble({
       onContextMenu={(e) => {
         if (selecting) return;
         e.preventDefault();
-        openMenu();
+        if(!drag.current) openMenu();
       }}
       // Multi-select: a tap anywhere on the row selects it (nothing inside reacts).
       onClickCapture={(e) => {
@@ -846,6 +866,7 @@ export function ChatPreviewMessages({ chat }: { chat: VibexChatDto }) {
 
 /** Step 2.10: what the conversation hands its message list (actions, multi-select, the open menu). */
 interface ListActions {
+  onDragEdit?: (m: VibexMessageDto) => void;
   onReply: (m: VibexMessageDto) => void;
   onMenu: (m: VibexMessageDto, el: HTMLElement, deleting?: boolean) => void;
   selection: Set<string> | null;
@@ -940,6 +961,7 @@ function Messages({ chat, actions = NO_ACTIONS, preview = false }: { chat: Vibex
               nameOf={nameOf}
               author={chat.group && !m.mine && (!older || older.senderId !== m.senderId || dayBreak) ? nameOf(m.senderId) : null}
               actions={{
+                onDragEdit: actions.onDragEdit,
                 onReply: actions.onReply,
                 onMenu: actions.onMenu,
                 selecting: !!actions.selection,
@@ -1046,7 +1068,11 @@ function MessageComposer({
     if (editing) {
       draft.current = text;
       setText(editing.text);
-      window.setTimeout(() => area.current?.focus(), 0);
+      const timer = window.setTimeout(() => {
+        area.current?.focus({preventScroll:true})
+        area.current?.select()
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.id]);
@@ -1398,6 +1424,7 @@ function ConversationView({
     [],
   );
   const listActions: ListActions = {
+    onDragEdit: editing || restricted || c.blocked ? undefined : m => {setReplyTo(null);setEditing(m)},
     onReply: (m) => {
       setEditing(null);
       setReplyTo(m);

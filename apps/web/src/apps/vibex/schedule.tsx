@@ -36,11 +36,11 @@ export function Schedule({initial,close,save}:{initial:number|null,close:()=>voi
      {"ВС ПН ВТ СР ЧТ ПТ СБ".split(" ").map(day=><small key={day} className="text-text-secondary">{day}</small>)}
      {Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>{
       const d=new Date(y,m,i+1),active=date.getDate()===i+1
-      return <button key={i} style={{gridColumnStart:i?undefined:month.getDay()+1}} disabled={d.getTime()<today} aria-pressed={active} onClick={()=>select(d)} className={"aspect-square w-full max-w-11 rounded-full disabled:opacity-20 "+(active?"bg-text font-semibold text-surface":"")}>{i+1}</button>
+      return <button key={i} style={{gridColumnStart:i?undefined:month.getDay()+1}} disabled={d.getTime()<today} aria-pressed={active} onClick={()=>select(d)} className={"aspect-square w-full max-w-11 rounded-full disabled:opacity-20 "+(active?"bg-primary font-semibold text-white":"")}>{i+1}</button>
      })}
     </div>}
    </>}
-   <button className="mx-confirm" disabled={time?!valid:!rolling&&date.getTime()<today} onClick={()=>time?save(at.getTime()):step(rolling?"date":"time")}>{time?"Запланировать":"Далее"}</button>
+   <button className="mx-confirm" style={{background:"var(--primary)",color:"white"}} disabled={time?!valid:!rolling&&date.getTime()<today} onClick={()=>time?save(at.getTime()):step(rolling?"date":"time")}>{time?"Запланировать":"Далее"}</button>
    {initial&&<button className="mt-3 w-full py-2 text-danger" onClick={()=>save(null)}>Убрать расписание</button>}
   </div>
  </Sheet>

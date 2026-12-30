@@ -1,6 +1,6 @@
 const premium=x=>!!x?.subscription && x.subscription.until>Date.now()
 const maxBytes=x=>(premium(x)?4:1)*1024**3
-const articleLength=a=>a.title.length+a.blocks.reduce((sum,o)=>sum+(o.author?.length||0)+(o.kind==='table'?o.cells.flat().join(''):o.kind==='html'?o.text.replace(/<[^>]*>/g,'').replace(/&(?:\w+|#\d+);/g,' '):o.kind==='post'?'':o.text).length,0)
+const articleLength=a=>a.title.length+a.blocks.reduce((sum,o)=>sum+(o.heading?.length||0)+(o.author?.length||0)+(o.kind==='table'?o.cells.flat().join(''):o.kind==='html'?o.text.replace(/<[^>]*>/g,'').replace(/&(?:\w+|#\d+);/g,' '):o.kind==='post'?'':o.text).length,0)
 const shortBio=(value,pro=false)=>String(value||'').replace(/\r\n?|[\u2028\u2029]/g,'\n').split('\n').slice(0,pro?10:5).join('\n').slice(0,pro?360:180).replace(/[\uD800-\uDBFF]$/,"")
 const uid=()=>crypto.randomUUID(), now=()=>new Date(Date.now()).toISOString(), page=items=>({items,next:null}), ok={ok:true}
 const defaults={"privacy":{"messages":"everyone","profile":"everyone","posts":"everyone","readReceipts":true,"blocked":[],"presence":"everyone"},"notifications":{"messages":true,"comments":true,"likes":true,"follows":true},"media":{"autoplay":true,"quality":"auto"},"chats":{"order":"mixed"},"feed":{"mode":"recommended"}}
@@ -537,12 +537,16 @@ async function api(s,path,method,h,q,b,browser){
   const cover=b.cover?media(b.cover):undefined
   if(cover&&cover.kind!=='image')fail(400)
   const blocks=b.blocks.map(o=>{
-   if(!o||!['quote','pull','html','media','table','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
+   if(!o||!['fold','quote','pull','html','media','table','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
    if(o.kind==='media'&&(!Array.isArray(o.files)||!o.files.length||o.files.length>4))fail(400)
    if(o.kind==='link'&&!/^https?:\/\//i.test(o.text)||o.kind==='post'&&!/^[a-z0-9-]{1,64}$/i.test(o.text))fail(400)
    if(o.kind==='table'&&(!Array.isArray(o.cells)||!o.cells.length||o.cells.length>10||
     o.cells.some(r=>!Array.isArray(r)||!r.length||r.length>10||r.length!==o.cells[0].length||r.some(c=>typeof c!=='string'))))fail(400)
    if(o.kind==='code'&&o.language!=null&&(typeof o.language!=='string'||!/^[a-z]{1,20}$/.test(o.language)))fail(400)
+   if(o.kind==='fold'){
+    if(typeof o.heading!=='string'||o.heading.length>140)fail(400)
+    return {id:o.id,kind:o.kind,text:o.text,heading:o.heading}
+   }
    if(o.kind==='quote'||o.kind==='pull'){
     if(o.author!=null&&(typeof o.author!=='string'||o.author.length>140)||o.accent!=null&&(typeof o.accent!=='string'||!/^#[a-f0-9]{6}$/i.test(o.accent)))fail(400)
     return {id:o.id,kind:o.kind,text:o.text,author:o.author,accent:o.accent}

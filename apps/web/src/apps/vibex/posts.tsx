@@ -1,4 +1,3 @@
-import {RiArrowGoBackLine,RiArrowGoForwardLine} from "@remixicon/react"
 import {RiArticleLine} from "@remixicon/react"
 import {ArticleCard,ArticleLibrary} from "./articles"
 import type {ArticleDraft} from "@voidex/shared"
@@ -301,15 +300,6 @@ export function PostMenu({ post, wrapper }: { post: VibexPostDto; wrapper?: Vibe
 
 type Fold=VibexPostDto["fold"]
 function foldSize(f:Fold){return f?f.title.length+f.body.length:0}
-function validFold(f:Fold){return !f||!!(f.title.trim()&&f.body.trim())}
-function FoldEditor({value:f,set,room}:{value:Fold;set:(f:Fold)=>void;room:number}){
- if(!f)return <button className="my-2 flex items-center gap-2 text-sm font-medium text-primary" onClick={()=>set({title:"",body:""})}>＋ Сворачиваемый блок</button>
- return <div className="my-2 rounded-xl bg-primary/5 p-3">
-  <div className="flex gap-2"><span>⌄</span><input className="min-w-0 flex-1 font-semibold outline-none" placeholder="Заголовок блока" value={f.title} maxLength={Math.max(0,Math.min(140,room-f.body.length))} onChange={e=>set({...f,title:e.target.value})}/>
-   <button aria-label="Удалить блок" onClick={()=>set(null)}>✕</button></div>
-  <textarea className="mt-2 w-full outline-none" placeholder="Скрытый текст" value={f.body} maxLength={Math.max(0,room-f.title.length)} onChange={e=>set({...f,body:e.target.value})}/>
- </div>
-}
 function FoldText({fold}:{fold:Fold}){
  if(!fold)return null
  return <details className="mx-4 mb-3 break-words" onClick={e=>e.stopPropagation()}>
@@ -318,15 +308,14 @@ function FoldText({fold}:{fold:Fold}){
  </details>
 }
 function EditPostSheet({ post, onClose }: { post: VibexPostDto; onClose: () => void }) {
-  const maxText=useVibexMe().data?.person.premium?6000:VIBEX_POST_MAX
+  const maxText=Math.max(0,(useVibexMe().data?.person.premium?6000:VIBEX_POST_MAX)-foldSize(post.fold))
   const t = useT();
   const edit = useEditPost();
   const [text, setText] = useState(post.text);
-  const [fold,setFold]=useState(post.fold)
-  const can = (text.trim().length > 0 || post.media.length > 0 || !!fold || !!post.article) && (text !== post.text || fold!==post.fold) && validFold(fold) && text.length+foldSize(fold)<=maxText && !edit.isPending;
+  const can = (text.trim().length > 0 || post.media.length > 0 || !!post.fold || !!post.article) && text !== post.text && !edit.isPending;
   const save = async () => {
     try {
-      await edit.mutateAsync({ id: post.id, text,fold });
+      await edit.mutateAsync({ id: post.id, text });
       onClose();
     } catch (e) {
       toast({ title: errorMessage(t, e), tone: "danger" });
@@ -354,12 +343,11 @@ function EditPostSheet({ post, onClose }: { post: VibexPostDto; onClose: () => v
       <textarea
         autoFocus
         value={text}
-        maxLength={Math.max(0,maxText-foldSize(fold))}
+        maxLength={maxText}
         onChange={(e) => setText(e.target.value)}
         className="min-h-[140px] w-full resize-none bg-transparent text-[16px] leading-[1.45] outline-none"
         data-testid="post-edit-text"
       />
-      <FoldEditor value={fold} set={setFold} room={maxText-text.length}/>
     </Sheet>
   );
 }
@@ -433,7 +421,7 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
 /** A post in the Voyzen layout: header, text (+ translate), media, ❤ · 💬 · Share. */
 export function PostCard({ post }: { post: VibexPostDto }) {
   const t = useT();
-  const shell = "overflow-hidden rounded-2xl border border-border bg-surface shadow-tile";
+  const shell = "overflow-hidden rounded-2xl border border-border bg-surface" + (post.article || post.repostOf?.article ? "" : " shadow-tile");
   // Step 2.5: a view counts once the post (the original, for a repost) was really on screen.
   const target = post.kind === "repost" ? post.repostOf : post;
   const seen = useSeen(target && !target.mine ? target.id : null,!!target?.paid);
@@ -601,41 +589,30 @@ export function PostComposer() {
   const me = useVibexSelf()!;
   const create = useCreatePost();
   const articles=useVibex(s=>s.articles),showArticles=useVibex(s=>s.showArticles)
-  const [noticeOpen,showNotices]=useState(false),[calendar,showCalendar]=useState(false)
-  const initial={text:"",fold:null as Fold,media:[] as VibexFileDto[],docs:[] as VibexFileDto[],
-    poll:null as ReturnType<typeof newPoll>|null,notices:{} as Notices,article:null as ArticleDraft|null,publishAt:null as number|null}
-  type Entry=typeof initial
-  const [{history,index},update]=useState({history:[initial],index:0})
-  const {text,fold,media,docs,poll,notices,article,publishAt}=history[index]
-  const seek=(i:number)=>update(prev=>({...prev,index:i}))
-  function field<K extends keyof Entry>(key:K){
-    return (value:React.SetStateAction<Entry[K]>)=>update(prev=>{
-      const current=prev.history[prev.index]
-      const next=typeof value==="function"?value(current[key]):value
-      if(next===current[key])return prev
-      const history=[...prev.history.slice(0,prev.index+1),{...current,[key]:next}].slice(-150)
-      return {history,index:history.length-1}
-    })
-  }
-  const setText=field("text"),setFold=field("fold"),setPoll=field("poll"),mark=field("notices")
-  const setMedia=field("media"),setDocs=field("docs"),attach=field("article"),schedule=field("publishAt")
-  const used=text.length+foldSize(fold)
-  // Keep detached uploads available for undo until this composer is closed.
-  const uploads=useRef(new Set<string>())
+  const [article,attach]=useState<ArticleDraft|null>(null)
+  const [notices,mark]=useState<Notices>({}),[noticeOpen,showNotices]=useState(false)
+  const [poll,setPoll]=useState<ReturnType<typeof newPoll>|null>(null)
+  const [publishAt,schedule]=useState<number|null>(null),[calendar,showCalendar]=useState(false)
+  const [text, setText] = useState("");
+  const [media, setMedia] = useState<VibexFileDto[]>([]);
+  // Step 2.9: files from Files / ViCloud (the paperclip), shown under the media.
+  const [docs, setDocs] = useState<VibexFileDto[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [source, setSource] = useState<"media" | "files" | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const generation = useRef(0);
   const room = Math.max(0, VIBEX_FILES_MAX - media.length - docs.length - pending.length);
 
-  const reset = (published=false) => {
-    const keep=new Set(published?[...media,...docs].map(x=>x.id):[])
-    for(const id of uploads.current)if(!keep.has(id))void filesApi.discard(id).catch(()=>undefined)
-    uploads.current=new Set()
-    showNotices(false);showCalendar(false)
-    update({history:[initial],index:0})
-    setPending([])
+  const reset = () => {
+    generation.current++;
+    attach(null);mark({});showNotices(false);setPoll(null);schedule(null);showCalendar(false);setText("");
+    setMedia([]);
+    setDocs([]);
+    setPending([]);
   };
   const close = () => {
+    // Pictures and files uploaded but not published are discarded.
+    for (const m of [...media, ...docs]) void filesApi.discard(m.id).catch(() => undefined);
     reset();
     compose(false);
   };
@@ -643,10 +620,11 @@ export function PostComposer() {
   /** Media (photos / videos from VOIDEX Media or the device) → "post"; Files attachments → "postfile". */
   const add = async (files: FileList | File[] | null, purpose: "post" | "postfile" = "post") => {
     if (!files) return;
-    const batch=uploads.current
     const list = [...files].slice(0, room);
     if([...list,...media,...docs,...pending.map(a=>a.file)].reduce((s,f)=>s+f.size,0)>(pro?4:1)*1024**3){toast({title:"За раз можно загрузить до "+(pro?4:1)+" ГБ"});return}
+    const batch = generation.current;
     for (const file of list) {
+      if (batch !== generation.current) return;
       const bad = checkVibexFile(file, purpose);
       if (bad) {
         toast({ title: t(`error.${bad}`), body: file.name, tone: "danger" });
@@ -656,9 +634,12 @@ export function PostComposer() {
       setPending((p) => [...p, { key, file }]);
       try {
         const dto = await filesApi.upload(file, purpose);
-        if(batch!==uploads.current){void filesApi.discard(dto.id).catch(()=>undefined);return}
-        batch.add(dto.id)
-        (purpose === "post" ? setMedia : setDocs)((m) => [...m, dto]);
+        if (batch !== generation.current) {
+          void filesApi.discard(dto.id).catch(() => undefined);
+          return;
+        }
+        const append = purpose === "post" ? setMedia : setDocs;
+        append((items) => [...items, dto]);
       } catch (e) {
         toast({ title: errorMessage(t, e), body: file.name, tone: "danger" });
       } finally {
@@ -667,13 +648,13 @@ export function PostComposer() {
     }
   };
 
-  const canPublish = validFold(fold)&&used<=maxText&&(!poll||!!text.trim()&&ready(poll)) && (text.trim().length > 0 || media.length > 0 || docs.length > 0 || !!article || !!fold) && !pending.length && !create.isPending;
+  const canPublish = (!poll||!!text.trim()&&ready(poll)) && (text.trim().length > 0 || media.length > 0 || docs.length > 0 || !!article) && !pending.length && !create.isPending;
   const publish = async (when=publishAt) => {
     try {
       if(when&&when<=Date.now())return showCalendar(true)
-      await create.mutateAsync({ fold,articleId:article?.id,articleRevision:article?.revision,...notices,paid:!!pro&&notices.paid,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
+      await create.mutateAsync({ articleId:article?.id,articleRevision:article?.revision,...notices,paid:!!pro&&notices.paid,poll,publishAt:when,text, mediaIds: media.map((m) => m.id), fileIds: docs.map((d) => d.id) });
       if(when)toast({title:"Запланировано на "+new Date(when).toLocaleString("ru")})
-      reset(true);
+      reset();
       compose(false);
     } catch (e) {
       toast({ title: errorMessage(t, e), tone: "danger" });
@@ -682,14 +663,11 @@ export function PostComposer() {
 
   return (
     <>
-    {articles&&<ArticleLibrary fromPost={open} sync={drafts=>update(prev=>({...prev,history:prev.history.map(item=>({...item,article:drafts.find(a=>a.id===item.article?.id)??null}))}))} close={()=>showArticles(false)} attach={draft=>{attach(draft);showArticles(false);compose(true)}}/>}
+    {articles&&<ArticleLibrary fromPost={open} sync={drafts=>attach(prev=>drafts.find(a=>a.id===prev?.id)??null)} close={()=>showArticles(false)} attach={draft=>{attach(draft);showArticles(false);compose(true)}}/>}
     <Sheet
       open={open}
       onClose={close}
-      title={<div className="flex items-center gap-2"><span className="mr-auto">{t("vibex.newPost")}</span>
-       <button aria-label="Отменить действие" className="p-1 disabled:opacity-30" disabled={!index} onClick={()=>seek(index-1)}><RiArrowGoBackLine/></button>
-       <button aria-label="Повторить действие" className="p-1 disabled:opacity-30" disabled={index===history.length-1} onClick={()=>seek(index+1)}><RiArrowGoForwardLine/></button>
-      </div>}
+      title={t("vibex.newPost")}
       width={560}
       handleOnly={!!poll} testId="post-composer"
       footer={
@@ -736,7 +714,7 @@ export function PostComposer() {
             testId="post-files-source"
           />
           <span className="flex-1 self-center text-[12px] tabular-nums text-text-tertiary">
-            {used > maxText - 200 ? `${used} / ${maxText}` : ""}
+            {text.length > maxText - 200 ? `${text.length} / ${maxText}` : ""}
           </span>
           <Button onClick={()=>void publish()} disabled={!canPublish} loading={create.isPending} data-testid="composer-publish">
             {publishAt?"Запланировать":t("vibex.composer.publish")}
@@ -749,7 +727,7 @@ export function PostComposer() {
         <textarea
           autoFocus
           value={text}
-          maxLength={Math.max(0,maxText-foldSize(fold))}
+          maxLength={maxText}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canPublish) void publish();
@@ -759,7 +737,6 @@ export function PostComposer() {
           data-mention="post" data-testid="composer-text"
         />
       </div>
-      <FoldEditor value={fold} set={setFold} room={maxText-text.length}/>
       <Mentions field="post" value={text} change={setText}/>
       <div className="pl-12"><Badges value={notices}/></div>
       {noticeOpen&&<ContentNotices initial={notices} close={()=>showNotices(false)} save={value=>{mark(value);showNotices(false)}}/>}
@@ -779,7 +756,7 @@ export function PostComposer() {
                   aria-label={t("common.remove")}
                   onClick={() => {
                     setMedia((x) => x.filter((y) => y.id !== m.id));
-
+                    void filesApi.discard(m.id).catch(() => undefined);
                   }}
                 >
                   <RiCloseLine className="size-4" />
@@ -806,7 +783,7 @@ export function PostComposer() {
                 aria-label={t("common.remove")}
                 onClick={() => {
                   setDocs((x) => x.filter((y) => y.id !== d.id));
-
+                  void filesApi.discard(d.id).catch(() => undefined);
                 }}
               >
                 <RiCloseLine className="size-4" />

@@ -488,6 +488,10 @@ assert.equal((await demo.run('/me')).phone,own.phone)
  await user.run('/articles',draft,undefined,413)
  const quotes={...draft,id:'testquotes',blocks:['quote','pull'].map(kind=>({kind,id:kind,text:'Слова',author:'Автор',accent:'#2090bb'}))}
  await user.run('/articles',{...quotes,blocks:[{...quotes.blocks[0],accent:'red;'}]},undefined,400)
+ const foldBlock={kind:'fold',id:'fold',heading:'Подробнее',text:'Вложенный текст'}
+ await user.run('/articles',{...quotes,blocks:[{...foldBlock,heading:123}]},undefined,400)
+ await user.run('/articles',{...quotes,blocks:[{...foldBlock,text:'x'.repeat(3000)}]},undefined,413)
+ quotes.blocks.push(foldBlock)
  await user.run('/articles',quotes)
  const published=await user.run('/posts',{text:'',articleId:quotes.id,articleRevision:1})
  assert.deepEqual(published.article.blocks,quotes.blocks)
