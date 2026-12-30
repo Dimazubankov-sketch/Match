@@ -334,7 +334,7 @@ function InlineCircle({ file, src, durationMs, from, onClose, playback }: { file
         <motion.svg
           style={{ opacity: chrome }}
           ref={ring}
-          className="pointer-events-none absolute inset-0 touch-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="pointer-events-none absolute inset-0 touch-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-secondary"
           width={outer}
           height={outer}
           role="slider"

@@ -170,7 +170,7 @@ export function VoiceBubble({ file, durationMs, mine, playback }: { file: VibexF
       </button>
       <div className="min-w-0 flex-1">
         <div
-          className="flex h-7 cursor-pointer touch-none items-center gap-[2px] rounded outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="flex h-7 cursor-pointer touch-none items-center gap-[2px] rounded outline-none focus-visible:ring-2 focus-visible:ring-text-secondary/40"
           role="slider"
           tabIndex={src ? 0 : -1}
           aria-label={t("vibex.voice.position")}

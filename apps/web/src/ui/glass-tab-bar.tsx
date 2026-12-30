@@ -258,7 +258,7 @@ export function GlassTabBar<K extends string>({
               aria-current={on ? "page" : undefined}
               aria-label={item.label}
               onClick={() => onSelect(item.key)}
-              className="relative flex h-full min-w-0 flex-1 items-center justify-center outline-none focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-primary/50"
+              className="relative flex h-full min-w-0 flex-1 items-center justify-center outline-none focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-text-secondary/50"
               data-tab={item.key}
               data-testid={item.testId}
             >

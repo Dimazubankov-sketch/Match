@@ -622,7 +622,7 @@ export function ProfileEditor({ profile, open, onClose }: { profile: VibexProfil
     }
   };
 
-  const field = "h-11 w-full rounded-xl border border-border bg-surface-secondary/60 px-3.5 text-[15px] outline-none transition focus:border-primary/50 focus:bg-surface";
+  const field = "h-11 w-full rounded-xl border border-border bg-surface-secondary/60 px-3.5 text-[15px] outline-none transition focus:border-text-secondary/50 focus:bg-surface";
 
   return createPortal(
     <>

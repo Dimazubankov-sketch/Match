@@ -421,7 +421,7 @@ export function NestedPost({ post, actions }: { post: VibexPostDto; actions?: bo
 /** A post in the Voyzen layout: header, text (+ translate), media, ❤ · 💬 · Share. */
 export function PostCard({ post }: { post: VibexPostDto }) {
   const t = useT();
-  const shell = "overflow-hidden rounded-2xl border border-border bg-surface" + (post.article || post.repostOf?.article ? "" : " shadow-tile");
+  const shell = "overflow-hidden rounded-2xl border border-border bg-surface shadow-tile";
   // Step 2.5: a view counts once the post (the original, for a repost) was really on screen.
   const target = post.kind === "repost" ? post.repostOf : post;
   const seen = useSeen(target && !target.mine ? target.id : null,!!target?.paid);

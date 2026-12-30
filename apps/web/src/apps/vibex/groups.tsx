@@ -247,7 +247,7 @@ export function NewChatSheet({ open, onClose }: { open: boolean; onClose: () => 
             maxLength={VIBEX_GROUP_TITLE_MAX}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t("vibex.group.titlePlaceholder")}
-            className="h-12 w-full rounded-2xl border border-border bg-surface-secondary px-4 text-[16px] outline-none focus:border-primary"
+            className="h-12 w-full rounded-2xl border border-border bg-surface-secondary px-4 text-[16px] outline-none focus:border-text-secondary"
             data-testid="new-group-title"
             onKeyDown={(e) => e.key === "Enter" && title.trim() && !busy && void create()}
           />

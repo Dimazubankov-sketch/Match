@@ -4,7 +4,7 @@ import { createPortal } from "react-dom"
 import DOMPurify from "dompurify"
 import {
   RiArrowGoBackLine, RiArrowGoForwardLine, RiEyeLine,
-  RiArrowLeftSLine,
+  RiArrowLeftSLine, RiArrowRightSLine,
   RiArticleLine,
   RiImageAddLine,
   RiEditLine,
@@ -22,7 +22,7 @@ import type {
   VibexPostDto as Post,
   VibexFileDto as FileDto,
 } from "@voidex/shared"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { Sheet, toast, useVisualViewport } from "@/ui/overlays"
 import { useFileUrl, usePost, filesApi, useCreatePost } from "./data"
 import { useVibexSelf } from "./vibex-session"
@@ -144,7 +144,7 @@ export function ArticleCard({ post }: { post: Post }) {
           <RiArticleLine size={15} />
           Статья
         </span>
-        <strong className="relative my-1 line-clamp-2 text-xl leading-tight">{a.title}</strong>
+        <strong className="relative my-1 line-clamp-3 text-xl leading-tight">{a.title}</strong>
         <span className="relative line-clamp-2 text-sm leading-snug text-white/75">{snippet}</span>
       </button>
       {opened && <Reader article={a} author={post.author.name} back={() => open(false)} />}
@@ -213,6 +213,23 @@ function Quote({b,edit}:{b:Block;edit?:(v:Partial<Block>)=>void}){
    <><div className={collapsed?"truncate":"whitespace-pre-wrap"}>{b.text}</div>{b.author&&!collapsed&&<cite>{b.author}</cite>}</>}
  </div>
 }
+function FoldEditor({b, change}: {b:Block;change:(patch: Partial<Block>)=>void}) {
+  const [expanded,setExpanded] = useState(true)
+  return <div className="article-fold">
+    <div className="article-fold-head">
+      <button type="button" aria-expanded={expanded} aria-label={expanded?"Свернуть блок":"Развернуть блок"}
+              aria-controls={"fold-"+b.id} onClick={()=>setExpanded(!expanded)}>
+        <RiArrowRightSLine size={22}/>
+      </button>
+      <input className="font-semibold" aria-label="Заголовок блока" maxLength={140} placeholder="Заголовок блока"
+             value={b.heading ?? ""} onChange={e=>change({heading:e.target.value})}/>
+    </div>
+    <div hidden={!expanded} id={"fold-"+b.id}>
+      <textarea aria-label="Текст блока" placeholder="Скрытый текст" value={b.text} onChange={e=>change({text:e.target.value})}/>
+    </div>
+  </div>
+}
+
 function Piece({ b }: { b: Block }) {
   switch (b.kind) {
     case "fold": return <details className="article-fold">
@@ -620,7 +637,20 @@ function Editor({
     const job = chain.current.then(async () => {
       if (saved.current === d) return
       note("Сохраняем…")
-      const result = await api.post<Draft>(path, { ...d, revision: seq.current })
+      const payload = {...d, revision:seq.current}
+      const post = () => api.post<Draft>(path, payload)
+      const result = await post().catch(async error => {
+        if (!(error instanceof ApiError) || (error.status !== 0 && error.status < 500)) throw error
+        await new Promise(resolve => setTimeout(resolve, 800))
+        return post()
+      }).catch(async error => {
+        // A lost response can leave a successfully written draft one revision ahead.
+        if (!(error instanceof ApiError) || error.status !== 409) throw error
+        const stored = (await api.get<Library>(path)).drafts.find(item=>item.id===d.id)
+        if (stored?.revision !== payload.revision+1 || stored.title !== d.title ||
+            stored.cover?.id !== d.cover?.id || JSON.stringify(stored.blocks) !== JSON.stringify(d.blocks)) throw error
+        return stored
+      })
       seq.current = result.revision
       saved.current = d
       note("Сохранено")
@@ -763,13 +793,13 @@ function Editor({
   }
   return (
     <Surface back={() => (menu ? open("") : finish("back"))}>
-      <header className="article-bar">
+      <header className="article-bar article-editor-bar">
         <Back go={() => finish("back")} />
+        <small className="mr-auto truncate text-text-secondary"><span className={count>limit?"text-red-500":""}>{count} / {limit}</span> · {status}</small>
         <div className="article-history">
           <button aria-label="Отменить действие" disabled={!history.index || busy} onClick={()=>step(-1)}><RiArrowGoBackLine size={20}/></button>
           <button aria-label="Повторить действие" disabled={history.index===history.drafts.length-1 || busy} onClick={()=>step(1)}><RiArrowGoForwardLine size={20}/></button>
         </div>
-        <small className="mr-auto truncate text-text-secondary"><span className={count>limit?"text-red-500":""}>{count} / {limit}</span> · {status}</small>
         <button
           className="rounded-full bg-surface-secondary px-3 text-sm font-medium"
           aria-label="Предпросмотр" onClick={() => show(true)}
@@ -862,9 +892,8 @@ function Editor({
                     change={(text) => change(b.id, { text })}
                   />
                 ) : b.kind==="fold" ? <>
-                  <div className="article-fold" onFocus={()=>{anchor.current=b.id;field.current=null}}>
-                    <input className="font-semibold" aria-label="Заголовок блока" maxLength={140} placeholder="Заголовок блока" value={b.heading} onChange={e=>change(b.id,{heading:e.target.value})}/>
-                    <textarea aria-label="Текст блока" placeholder="Скрытый текст" value={b.text} onChange={e=>change(b.id,{text:e.target.value})}/>
+                  <div onFocus={()=>{anchor.current=b.id;field.current=null}}>
+                    <FoldEditor b={b} change={patch=>change(b.id,patch)}/>
                   </div>
                   <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
                     <button aria-label="Выше" onClick={()=>move(i,-1)}>↑</button>

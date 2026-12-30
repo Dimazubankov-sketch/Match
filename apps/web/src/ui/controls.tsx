@@ -170,7 +170,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       <div
         className={cx(
           "group relative flex items-center rounded-2xl border bg-surface-secondary transition-colors",
-          "focus-within:border-primary focus-within:bg-surface focus-within:shadow-[0_0_0_4px_rgba(108,92,255,0.12)]",
+          "focus-within:border-text-secondary focus-within:bg-surface focus-within:shadow-[0_0_0_4px_rgba(112,112,120,0.12)]",
           error ? "border-danger bg-danger-soft/40" : "border-transparent",
           compact ? "h-12" : "h-[58px]",
         )}
@@ -333,7 +333,7 @@ export function Checkbox({
         aria-hidden
         className={cx(
           "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition-all duration-150",
-          "peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20",
+          "peer-focus-visible:ring-4 peer-focus-visible:ring-text-secondary/20",
           checked ? "border-primary bg-primary text-white" : "border-border-strong bg-surface",
         )}
       >

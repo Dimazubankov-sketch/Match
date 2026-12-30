@@ -187,26 +187,35 @@
   object-fit: contain;
 }
 .article-card {
-  display:block;
-  width:100%;
-  border-radius:15px;
-  overflow:hidden;
-  overflow-wrap:anywhere;
-  text-align:left;
-  background:#252423;
-  color:white;
-  padding:0 16px 15px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  text-align: left;
+  overflow-wrap: anywhere;
+  width: 100%;
+  min-height: clamp(200px, 64vw, 350px);
+  border-radius: 15px;
+  padding: 20% 16px 16px;
+  background: linear-gradient(135deg, #7c52e5, #221934);
+  color: #fff;
 }
-.article-card img {
-  display:block;
-  width:calc(100% + 32px);
-  max-width:none;
-  margin:0 -16px 4px;
-  aspect-ratio:5/2;
-  object-fit:contain;
-  mask-image:linear-gradient(black 88%,transparent);
+.article-card img,
+.article-card:before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
 }
-.article-card:not(:has(img)){padding-top:16px}
+.article-card:before {
+  content: "";
+  background: linear-gradient(transparent 22%, #13132355 54%, #151525c9 98%);
+  z-index: -1;
+}
 .article-history {display:flex;border-radius:24px;background:var(--surface-secondary)}
 .article-history button:disabled{opacity:.32}
 .article-fold {padding:12px 14px;border-radius:14px;background:var(--surface-secondary);overflow-wrap:anywhere}
@@ -621,3 +630,20 @@ body:has(> .article-surface) > #root {
 .article-quote :is(textarea,input){display:block;width:100%;text-align:inherit;font:inherit;outline:none;resize:none;field-sizing:content;background:none}
 .article-quote :is(cite,input){display:block;font-weight:600;opacity:.65}
 .quote-shrink{position:absolute;right:7px;top:6px;color:var(--quote);font-size:13px}
+
+.article-editor-bar > button:first-child {
+  border:1px solid var(--border);
+  background:var(--surface-secondary);
+  width:36px;
+  border-radius:50%;
+}
+.article-editor-bar small {min-width:0;margin-right:auto}
+.article-fold-head {display:flex;align-items:center;gap:6px}
+.article-fold-head input {min-width:0;flex:1}
+.article-fold-head button {
+  flex:none;display:grid;place-items:center;width:36px;height:36px;
+  background:var(--surface);border-radius:50%;color:var(--text-secondary)
+}
+.article-fold-head svg {transition:transform .18s}
+.article-fold-head [aria-expanded=true] svg {transform:rotate(90deg)}
+.article-fold input:focus,.article-fold textarea:focus {outline:none}
