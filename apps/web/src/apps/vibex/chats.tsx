@@ -1,3 +1,4 @@
+import {LocationPicker,LocationCard,useBroadcast} from "./maps"
 import {VibexAvatar as ForwardAvatar} from "@/brand/brand"
 import {createContext as makeJump,useContext as useJump} from "react"
 import {Poll,ChatPoll} from "./poll"
@@ -18,6 +19,7 @@ import {
   RiCheckLine,
   RiCloseLine,
   RiDeleteBinLine,
+  RiMapPin2Line,
   RiFileLine,
   RiImageLine,
   RiMenuLine,
@@ -637,7 +639,7 @@ function Bubble({
   // without the coloured frame of a bubble around it; the time sits on the media.
   const mediaOnly = images.length > 0 && !msg.text && !files.length && !msg.notesCard && msg.sharedPost === undefined && msg.kind === "text" && !msg.replyTo && !msg.story && !msg.forwardedFrom && !author;
   const meta = (
-    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine&&!msg.poll&&!msg.tasks ? "text-white/75" : "text-text-tertiary")}>
+    <span className={cx("ml-auto flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums", mediaOnly ? "text-white" : mine&&!msg.poll&&!msg.tasks&&!msg.location ? "text-white/75" : "text-text-tertiary")}>
       {msg.editedAt && (
         <span className="mr-0.5" data-testid="message-edited">
           {t("vibex.msg.edited")}
@@ -709,7 +711,7 @@ function Bubble({
           "flex flex-col gap-1.5 overflow-hidden",
           // Step 2.12: with photos the bubble is as wide as they are and they reach its edges (no coloured frame).
           images.length > 0 ? "w-[min(84%,400px)] pb-0.5" : "max-w-[min(80%,520px)]",
-          (msg.poll||msg.tasks) ? "w-[min(68vw,320px)] bg-surface text-text shadow-tile" : mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
+          (msg.poll||msg.tasks||msg.location) ? "w-[min(68vw,320px)] bg-surface text-text shadow-tile" : mine ? "match-sent bg-primary text-white" : "match-received bg-surface text-text shadow-tile",
           "rounded-[18px]",
           tail && (mine ? "rounded-br-[6px]" : "rounded-bl-[6px]"),
         )}
@@ -749,7 +751,7 @@ function Bubble({
             {msg.sharedPost ? <NestedPost post={msg.sharedPost} /> : <UnavailablePost className="bg-surface" />}
           </div>
         )}
-        {msg.tasks?<><TaskList msg={msg}/><div className="flex px-3 pb-2">{meta}</div></>:msg.poll?<div className="min-w-0 pb-1.5">
+        {msg.location?<><LocationCard message={msg}/><div className="flex px-3 pb-2">{meta}</div></>:msg.tasks?<><TaskList msg={msg}/><div className="flex px-3 pb-2">{meta}</div></>:msg.poll?<div className="min-w-0 pb-1.5">
           <div className="whitespace-pre-wrap px-2.5 pt-1.5 text-[16px] font-semibold leading-tight [overflow-wrap:anywhere]">{msg.text}</div>
           <Poll chat poll={msg.poll} url={"/api/vibex/chats/"+msg.conversationId+"/vote/"+msg.id}/>
           <div className="flex px-2.5">{meta}</div>
@@ -1114,6 +1116,8 @@ function MessageComposer({
     return ()=>{v.removeEventListener("resize",sync);v.removeEventListener("scroll",sync)}
   },[])
 
+  const track=useBroadcast(chatId)
+  const [geo, setGeo] = useState(false)
   const [chooser, setChooser] = useState(false);
   const pickFiles=(e:React.ChangeEvent<HTMLInputElement>)=>{
     add(e.target.files)
@@ -1238,6 +1242,11 @@ function MessageComposer({
          await send.mutateAsync({text,poll,fileIds:[],replyToId:replyTo?.id})
          onClearReply()
         }}/>}
+        {geo&&<LocationPicker track={track} key={chatId} close={()=>setGeo(false)} send={async location=>{
+          const sent=await send.mutateAsync({text:location.label,location,fileIds:[],replyToId:replyTo?.id})
+          onClearReply()
+          return sent
+        }}/>}
         <AnimatePresence>{chooser&&<motion.div className="draft-chooser" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:"none"}} transition={{duration:.13}}>
           <div className="draft-shield" onClick={()=>setChooser(false)}/>
           <motion.div role="menu" initial={{scale:.48,y:22}} animate={{scale:1,y:0}} exit={{scale:.76,y:8}} transition={reduced?{duration:0}:{type:"spring",stiffness:490,damping:31}}
@@ -1245,6 +1254,7 @@ function MessageComposer({
            <button onClick={()=>camera.current?.click()}><RiCameraLine/>Камера</button>
            <button onClick={()=>photos.current?.click()}><RiImageLine/>Фото или видео</button>
            <button onClick={()=>input.current?.click()}><RiFileLine/>Файлы</button>
+           <button onClick={()=>setGeo(true)}><RiMapPin2Line/>Геопозиция</button>
            <button onClick={()=>transfer(true)}><RiFileTextLine/>Блокнот</button>
            {pro&&<button onClick={()=>composeTasks(true)}><RiListRadio/>Список задач</button>}
            {group&&<button onClick={()=>setPolling(true)}><RiListRadio/>Опрос</button>}

@@ -102,4 +102,41 @@ await import('./test.mjs')
   assert.equal((await a.run("feed")).items.filter(p=>p.id===post.id).length,0)
  }finally{Date.now=clock}
  console.log("Bio, group invitations, anonymous polls, cancellation, scheduling and expiry OK")
+ const shop=await register('MapShop'), viewer=await register('MapViewer'), outsider=await register('Outside')
+ const card='maps/account'
+ const point={lat:54.2063765,lon:37.6194761}
+ const business={location:{...point,address:'Тула'},hours:null,zone:null}
+ await shop.run('premium',{plan:'month'})
+ await shop.run('profile',{business},200,'PATCH')
+ assert.equal((await shop.run(card)).account.id,shop.id)
+ const visible=async()=> (await viewer.run(card)).places.find(x=>x.id===shop.id)
+ assert.deepEqual((await visible()).business,business)
+ assert.equal((await viewer.run(card+'?handle=MapShop')).person.id,shop.id)
+ assert.equal((await viewer.run(card+'?handle=Outside')).person.id,outsider.id)
+ assert.ok(!('phone' in (await visible())))
+ await shop.run('settings',{privacy:{blocked:[viewer.id]}},200,'PATCH')
+ assert.equal(await visible(),undefined)
+ assert.equal((await viewer.run(card+'?handle=MapShop')).person,null)
+ await shop.run('settings',{privacy:{blocked:[]}},200,'PATCH')
+ const room='chats/'+(await shop.run('chats/direct',{userId:viewer.id})).id
+ const pin={...point,mode:'pin',label:'Остановка'}
+ await shop.run(room+'/messages',{location:{...pin,lat:100}},400)
+ await shop.run(room+'/messages',{location:{...pin,lon:null}},400)
+ await shop.run(room+'/messages',{location:pin})
+ assert.equal((await viewer.run(room+'/messages')).items[0].location.label,pin.label)
+ const live=await shop.run(room+'/messages',{location:{...pin,mode:'live'}})
+ const update=room+'/location/'+live.id
+ await viewer.run(update,{stop:true},404)
+ await outsider.run(update,point,404)
+ await shop.run(update,{...point,lat:54.21})
+ assert.equal((await viewer.run(room+'/messages')).items[0].location.lat,54.21)
+ await viewer.run('messages/forward',{messageIds:[live.id],conversationIds:[group.id]},403)
+ await shop.run(update,{stop:true})
+ assert.equal((await viewer.run(room+'/messages')).items.length,1)
+ const transient=await shop.run(room+'/messages',{location:{...pin,mode:'live'}})
+ try{
+  Date.now=()=>transient.expiresAt+1
+  assert.equal((await viewer.run(room+'/messages')).items.length,1)
+ }finally{Date.now=clock}
+ console.log("Maps privacy, membership, point validation and live location lifecycle OK")
 }

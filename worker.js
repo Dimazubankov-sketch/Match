@@ -13,6 +13,10 @@ function seed(){
 }
 const clean=h=>String(h??'').normalize('NFKC').trim().replace(/^@/,'')
 const key=h=>clean(h).toLowerCase()
+function mapPoint(v){
+ if(!v||![v.lat,v.lon].every(Number.isFinite)||Math.abs(v.lat)>85.051129||Math.abs(v.lon)>180)fail(400)
+ return {lat:v.lat,lon:v.lon}
+}
 function prune(s){
  let dirty=false
  for(const c of s.chats){
@@ -222,6 +226,16 @@ async function api(s,path,method,h,q,b,browser){
   const known=new Set(u.contacts||[])
   for(const c of s.chats)if(c.kind==='direct'&&c.members.includes(me))for(const id of c.members)known.add(id)
   return s.users.filter(x=>x.id!==me&&known.has(x.id)&&can(x,'messages')).map(person)
+ }
+ // Maps receives only the active profile and business cards visible to this account.
+ if(path==='maps/account'&&get){
+  const card=x=>({id:x.id,name:person(x).name,handle:x.handle,city:x.city,bio:shortBio(x.bio,premium(x)),
+    website:x.website,business:premium(x)?x.business||null:null})
+  if(q.handle){
+   const found=s.users.find(x=>!x.botOwner&&key(x.handle)===key(q.handle)&&can(x,'profile'))
+   return {accountId:u.id,person:found?card(found):null}
+  }
+  return {account:card(u),places:s.users.filter(x=>!x.botOwner&&premium(x)&&x.business?.location&&can(x,'profile')).map(card)}
  }
  const online=new Set(s.sessions.filter(x=>Date.parse(x.last)>Date.now()-45000&&Date.parse(x.expiresAt)>Date.now()).map(x=>x.profileId))
  const participant=i=>{
@@ -646,6 +660,16 @@ async function api(s,path,method,h,q,b,browser){
  }
  c.dismissed=[]
  const m={id:uid(),conversationId:c.id,senderId:me,text:v.text||'',kind:v.kind||'text',files:files(v.fileIds),createdAt:now(),durationMs:v.durationMs||null,replyTo:history(c).find(m=>m.id===v.replyToId)||null,...(v.sharedPost?{sharedPost:v.sharedPost}:{}),...(c.ttl?{expiresAt:Date.now()+c.ttl*1000}:{})}
+ if(v.location!==undefined){
+  const point=mapPoint(v.location),{mode,label}=v.location
+  if(!['pin','gps','live'].includes(mode)||typeof label!=='string'||label.length>160||m.kind!=='text'||m.files.length||v.tasks||v.poll||v.sharedPost)fail(400)
+  m.text=mode==='pin'?(label.trim()||'Точка на карте'):mode==='gps'?'Геопозиция':'Трансляция геопозиции'
+  m.location={...point,mode,label:m.text,updatedAt:Date.now()}
+  if(mode==='live'){
+   m.expiresAt=Math.min(m.expiresAt||Infinity,Date.now()+900000)
+   m.location.until=m.expiresAt
+  }
+ }
  checkBatch(m.files)
  if(v.tasks!==undefined){
   if(!pro)fail(403)
@@ -657,7 +681,7 @@ async function api(s,path,method,h,q,b,browser){
   if(typeof m.text!=='string'||!m.text.trim()||m.text.length>500)fail(400)
   m.poll=makePoll(v.poll,m.createdAt)
  }
- if(m.replyTo)m.replyTo={...m.replyTo,replyTo:null}
+ if(m.replyTo)m.replyTo={...m.replyTo,replyTo:null,location:undefined}
  if(c.typing)delete c.typing[me]
  remember(c);c.messages.unshift(m);mentions(m.text,{chat:c});return msg(m)
  }
@@ -700,6 +724,7 @@ async function api(s,path,method,h,q,b,browser){
    send(c,{text:m.text,kind:m.kind,durationMs:m.durationMs,fileIds:m.files.map(f=>f.id),sharedPost:m.sharedPost})
    const copy=c.messages[0]
    copy.forwardedFrom={id:author.id,name:author.name,avatarVersion:author.avatarVersion}
+   if(m.location)copy.location=structuredClone(m.location)
    if(m.tasks)copy.tasks=structuredClone(m.tasks)
    if(m.poll)copy.poll=structuredClone(m.poll)
    if(m.notesCard)copy.notesCard=m.notesCard
@@ -750,6 +775,18 @@ async function api(s,path,method,h,q,b,browser){
  if(id==='pins'){if(!Array.isArray(b.conversationIds)||b.conversationIds.length>(pro?10:5))fail(403);for(const c of chats){const i=b.conversationIds.indexOf(c.id);c.pins[me]=i<0?null:i}return chats.map(chat).sort((a,b)=>b.lastMessageAt.localeCompare(a.lastMessageAt))}
  if(id==='search')return {chats:chats.map(chat).filter(c=>matches(c.peer?.name||c.group?.title||'')),messages:chats.flatMap(c=>history(c).filter(m=>matches(m.text)).map(m=>({chat:chat(c),message:msg(m)})))}
  const c=chats.find(x=>x.id===id)||fail()
+ if(area==='chats'&&op==='location'&&add){
+  const m=c.messages.find(x=>x.id===more&&x.senderId===me&&x.location?.mode==='live')||fail()
+  if(b.stop===true){
+   c.messages=c.messages.filter(x=>x.id!==more)
+   c.starred=c.starred.filter(x=>x.id!==more)
+   return ok
+  }
+  if(limited(c)||!visible(m)||Date.now()>=m.expiresAt)fail(403)
+  Object.assign(m.location,mapPoint(b),{updatedAt:Date.now()})
+  for(const pin of c.starred)if(pin.id===m.id)pin.location=m.location
+  return ok
+ }
  if(op==='typing'&&add){
   c.typing??={}
   c.typing[me]=b.active&&!limited(c)?Date.now()+4700:0

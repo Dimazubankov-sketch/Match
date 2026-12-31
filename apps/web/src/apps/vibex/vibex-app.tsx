@@ -1,3 +1,4 @@
+import {ReceivePoint} from "./maps"
 import {toast} from "@/ui/overlays"
 import {vk} from "./data"
 import {Approval} from "./match-bot"
@@ -150,6 +151,7 @@ function VibexShell() {
 
   return (
     <div className="vx-app-bg relative flex min-h-0 flex-1 overflow-hidden" data-testid="vibex-app">
+      <ReceivePoint chats={chats} open={id=>store.getState().openChat(id)}/>
       {ff === "desktop" ? <DesktopVibex /> : <MobileVibex />}
       <PublicationViewerHost />
       <CommentsScreen />

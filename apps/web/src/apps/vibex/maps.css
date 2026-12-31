@@ -1,0 +1,167 @@
+.vx-mini {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  height: 208px;
+  background: #e7e6f0;
+  color: #312342;
+}
+.vx-terrain,
+.vx-map-hit {
+  position: absolute;
+  inset: 0;
+}
+.vx-mini .vx-terrain {
+  position: absolute;
+}
+.vx-mini .vx-map-pin {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  width: 65px;
+  height: 65px;
+  transform: translate(-50%, -84%);
+  clip-path: polygon(
+    22% 41%,
+    23% 33%,
+    27% 25%,
+    31% 21%,
+    38% 16%,
+    45% 14%,
+    54% 14%,
+    64% 17%,
+    71% 23%,
+    76% 31%,
+    78% 40%,
+    77% 47%,
+    72% 57%,
+    53% 83%,
+    50% 85%,
+    47% 83%,
+    27% 57%,
+    23% 48%
+  );
+}
+.vx-mini strong,
+.vx-credit,
+.vx-mini small {
+  position: absolute;
+  background: #fffffff0;
+  border-radius: 7px;
+  padding: 3px 6px;
+  font: 600 10px system-ui;
+  color: #412c62;
+}
+.vx-mini strong {
+  left: 9px;
+  top: 9px;
+  color: #7f3ce4;
+  font-size: 12px;
+  pointer-events: none;
+}
+.vx-credit {
+  right: 0;
+  bottom: 0;
+  font-size: 9px;
+}
+.vx-mini small {
+  top: 40px;
+  left: 8px;
+  pointer-events: none;
+}
+.geo-dialog {
+  margin: auto;
+  width: min(420px, 100vw);
+  max-height: 94dvh;
+  overflow: auto;
+  border-radius: 26px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 40px #170b3922;
+  overscroll-behavior: contain;
+}
+.geo-dialog::backdrop {
+  background: #120b264d;
+  backdrop-filter: blur(4px);
+}
+.geo-dialog > div {
+  padding: 16px 16px max(env(safe-area-inset-bottom), 18px);
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.geo-dialog header,
+.geo-dialog > div > button,
+.geo-message > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.geo-dialog header {
+  justify-content: space-between;
+  font-size: 19px;
+}
+.geo-dialog header button {
+  background: var(--surface-secondary);
+  border-radius: 50%;
+  padding: 6px;
+}
+.geo-dialog > div > button,
+.geo-dialog input,
+.geo-dialog select {
+  padding: 12px;
+  border-radius: 15px;
+  background: var(--surface-secondary);
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+.geo-dialog button[aria-pressed='true'] {
+  color: var(--primary);
+}
+.geo-dialog > div > .geo-confirm {
+  background: linear-gradient(105deg, #a15cff, #7134ef);
+  color: white;
+  justify-content: center;
+  font-weight: 600;
+}
+.geo-dialog button:disabled {
+  opacity: 0.5;
+}
+.geo-dialog small,
+.geo-message small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.geo-message {
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.geo-message > a,
+.geo-message > small,
+.geo-message > button {
+  margin: 6px 8px 0;
+}
+.geo-message > a {
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 650;
+  justify-content: space-between;
+}
+.geo-message > button {
+  color: #e75263;
+  font-size: 13px;
+}
+.geo-message .vx-mini {
+  height: 152px;
+}
+@media (max-width: 600px) {
+  .geo-dialog {
+    margin: auto auto 0;
+    border-radius: 26px 26px 0 0;
+  }
+}

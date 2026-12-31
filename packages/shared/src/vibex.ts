@@ -108,7 +108,13 @@ export interface VibexPostDto {
   repostOf?: VibexPostDto | null;
 }
 
+export const MapPointSchema = z.object({
+  lat:z.number().min(-85.051129).max(85.051129),lon:z.number().min(-180).max(180),
+  label:z.string().max(160),mode:z.enum(["pin","gps","live"])
+})
+export type MapPoint = z.infer<typeof MapPointSchema>
 export interface VibexMessageDto {
+  location?: MapPoint & { updatedAt:number; until?:number }
   tasks?: {text:string;done:boolean}[]
   poll?:PollResult;
   id: string;
@@ -392,6 +398,7 @@ export const VibexUpdateGroupSchema = z.object({
 
 export const VibexSendMessageSchema = z
   .object({
+    location:MapPointSchema.optional(),
     text: z.string().max(VIBEX_MESSAGE_MAX).default(""),
     fileIds: z.array(z.string().uuid()).max(VIBEX_FILES_MAX).default([]),
     /** Step 2.3: voice message / video circle (exactly one recorded file). */
@@ -401,7 +408,7 @@ export const VibexSendMessageSchema = z
     /** Step 2.6: a Voidex Notes share link, shown as a .txt / .prsn file card. */
     notesToken: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   })
-  .refine((m) => m.text.trim().length > 0 || m.fileIds.length > 0 || !!m.notesToken, { message: "Empty message", path: ["text"] })
+  .refine((m) => m.text.trim().length > 0 || m.fileIds.length > 0 || !!m.notesToken || !!m.location, { message: "Empty message", path: ["text"] })
   .refine((m) => m.kind === "text" || (m.fileIds.length === 1 && !m.text.trim()), { message: "A recording is one file", path: ["fileIds"] })
   .refine((m) => m.kind !== "circle" || (m.durationMs ?? 0) <= VIBEX_CIRCLE_MAX_MS, { message: "Too long", path: ["durationMs"] });
 

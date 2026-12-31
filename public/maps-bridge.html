@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Match · Voidex Maps</title>
+  <style>
+    body {
+      font: 16px system-ui;
+      text-align: center;
+      padding: 12vh 20px;
+    }
+    a {
+      color: #803ff4;
+    }
+  </style>
+  <h2>Match · Voidex Maps</h2>
+  <p id="status">Проверяем вход…</p>
+  <a href="/">Открыть Match</a>
+  <script>
+    const target = 'https://voidex-maps.kxkxtzkrqq.chatgpt.site'
+    const peer = parent === window ? opener : parent
+    let serial = 0
+    async function refresh(handle) {
+      const request = ++serial
+      let profile = null
+      try {
+        const active = localStorage.getItem('vx.vibex.active:-')
+        if (active) {
+          const response = await fetch(
+            '/api/vibex/maps/account' + (handle ? '?handle=' + encodeURIComponent(handle) : ''),
+            { headers: { 'X-Vibex-Session': active }, cache: 'no-store' },
+          )
+          if (response.ok) profile = await response.json()
+        }
+      } catch {}
+      if (request !== serial) return
+      if (handle) {
+        peer?.postMessage({ type: 'match:person', handle, profile }, target)
+        return
+      }
+      document.querySelector('#status').textContent = profile
+        ? 'Подключён профиль @' + profile.account.handle + '. Можно вернуться в Карты.'
+        : 'Войдите в Match и вернитесь в Карты.'
+      peer?.postMessage({ type: 'match:profile', profile }, target)
+    }
+    window.addEventListener('message', (e) => {
+      if (e.source !== peer || e.origin !== target) return
+      if (e.data === 'maps:profile') refresh()
+      if (
+        e.data?.type === 'maps:person' &&
+        typeof e.data.handle === 'string' &&
+        e.data.handle.length <= 64 &&
+        e.data.handle
+      )
+        refresh(e.data.handle)
+    })
+    window.addEventListener('storage', (e) => {
+      if (!e.key || e.key === 'vx.vibex.active:-') refresh()
+    })
+    if (peer) refresh()
+  </script>
+</html>

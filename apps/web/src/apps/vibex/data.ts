@@ -249,7 +249,8 @@ export function useMessages(id: string) {
     queryKey: vk.messages(id),
     refetchInterval: (q) => {
       const times=q.state.data?.pages.flatMap((p:any)=>p.items.map((m:any)=>m.expiresAt).filter(Boolean)) ?? []
-      return times.length ? Math.max(300,Math.min(...times)-Date.now()+100) : false
+      const live=q.state.data?.pages.some(p=>p.items.some((m:any)=>m.location?.mode==="live"))
+      return times.length ? Math.min(live?5000:Infinity,Math.max(300,Math.min(...times)-Date.now()+100)) : false
     },
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => api.get<VibexPage<VibexMessageDto>>(`/api/vibex/chats/${id}/messages${qs({ before: pageParam, limit: 50 })}`),
@@ -264,7 +265,7 @@ type MessagesData = InfiniteData<VibexPage<VibexMessageDto>>;
 
 export function useSendMessage(chatId: string) {
   return useMutation({
-    mutationFn: (v: { tasks?:string[]; poll?:import("@voidex/shared").PollDraft; text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
+    mutationFn: (v: { location?:import("@voidex/shared").MapPoint; tasks?:string[]; poll?:import("@voidex/shared").PollDraft; text: string; fileIds: string[]; kind?: "text" | "voice" | "circle"; durationMs?: number; replyToId?: string }) =>
       api.post<VibexMessageDto>(`/api/vibex/chats/${chatId}/messages`, v),
     onSuccess: (msg) => {
       // Show it right away; the server event then refreshes every device.

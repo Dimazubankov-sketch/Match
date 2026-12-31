@@ -1,5 +1,6 @@
-import {useEffect,useRef,useState} from 'react'
-import {RiMapPin2Line,RiMapPin2Fill,RiTimeLine,RiArrowDownSLine} from '@remixicon/react'
+import {WorldMap,mapsUrl} from './maps'
+import {useEffect,useState} from 'react'
+import {RiMapPin2Line,RiTimeLine,RiArrowDownSLine} from '@remixicon/react'
 import type {Business} from '@voidex/shared'
 type Point={lat:number;lon:number}
 type Place=NonNullable<Business['location']>
@@ -10,34 +11,6 @@ const days=['Понедельник','Вторник','Среда','Четвер
 const localZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Moscow'
 const coords=(p:Point)=>p.lat.toFixed(5)+', '+p.lon.toFixed(5)
 const clamp=(n:number)=>Math.max(-85.05112,Math.min(85.05112,n))
-// Normalized Web Mercator. Keep the viewport separate from the selected pin.
-function project(p:Point){return [(p.lon+180)/360,(1-Math.asinh(Math.tan(clamp(p.lat)*Math.PI/180))/Math.PI)/2]}
-function unproject(x:number,y:number){return {lon:((x%1+1)%1)*360-180,lat:clamp(Math.atan(Math.sinh((1-2*y)*Math.PI))*180/Math.PI)}}
-function WorldMap({point,select}:{point:Point;select?:(p:Point)=>void}){
- const [center,pan]=useState(point),[zoom,scale]=useState(14),[offline,fail]=useState(false)
- const drag=useRef<{x:number;y:number;cx:number;cy:number}|undefined>(undefined)
- useEffect(()=>{pan(point)},[point.lat,point.lon])
- const n=2**zoom,w=n*256,[cx,cy]=project(center),[px,py]=project(point)
- const tiles=[]
- for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
-  const x=Math.floor(cx*n)+i,y=Math.floor(cy*n)+j
-  if(y>=0&&y<n)tiles.push(<img draggable={false} key={zoom+'/'+x+'/'+y} alt="" src={'https://tile.openstreetmap.org/'+zoom+'/'+((x+n)%n)+'/'+y+'.png'} onError={()=>fail(true)} onLoad={()=>fail(false)}
-   style={{position:'absolute',maxWidth:'none',pointerEvents:'none',width:256,height:256,left:'calc(50% + '+(x*256-cx*w)+'px)',top:'calc(50% + '+(y*256-cy*w)+'px)'}}/>)
- }
- return <div className="business-map" data-gesture-owner="map" style={{touchAction:select?'none':'auto'}}
-  onPointerDown={e=>{if(!select||(e.target as Element).closest('button,a'))return;e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,cx,cy}}}
-  onPointerMove={e=>{const d=drag.current;if(d)pan(unproject(d.cx+(d.x-e.clientX)/w,d.cy+(d.y-e.clientY)/w))}}
-  onPointerCancel={()=>drag.current=undefined}
-  onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(!d||Math.hypot(d.x-e.clientX,d.y-e.clientY)>6)return
-   const r=e.currentTarget.getBoundingClientRect()
-   select?.(unproject(cx+(e.clientX-r.left-r.width/2)/w,cy+(e.clientY-r.top-r.height/2)/w))}}>
-  {tiles}
-  {offline&&<div className="absolute inset-x-0 top-0 bg-white/90 p-2 text-center text-xs">Карта недоступна · центр {coords(center)}</div>}
-  <RiMapPin2Fill size={38} className="absolute text-[#8845f6] drop-shadow-md pointer-events-none" style={{left:'calc(50% + '+((px-cx-Math.round(px-cx))*w-19)+'px)',top:'calc(50% + '+((py-cy)*w-36)+'px)'}}/>
-  {select&&<div className="absolute right-2 top-9 grid rounded-xl bg-white shadow"><button type="button" aria-label="Приблизить" onClick={()=>scale(Math.min(19,zoom+1))}>+</button><button type="button" aria-label="Отдалить" onClick={()=>scale(Math.max(1,zoom-1))}>−</button></div>}
-  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute bottom-0 right-0 bg-white/90 px-1 text-[10px]">© OpenStreetMap contributors</a>
- </div>
-}
 function Location({place,save}:{place?:Place|null;save:(v:Place|null)=>void}){
  const [address,write]=useState(place?.address||''),[results,list]=useState<Place[]>([]),[note,info]=useState('')
  const [point,move]=useState<Point>(place||cities['Москва']!)
@@ -106,6 +79,6 @@ export function BusinessCard({value:v}:{value:Business}){
  return <div className="business text-left">
  {v.hours&&<details><summary><RiTimeLine/>Часы работы <span className={open?'text-green-500':'text-text-secondary'}>{open?'Открыто':'Закрыто'}</span><RiArrowDownSLine/></summary>
  {v.hours.map((d,i)=><div className={'flex justify-between py-1 '+(i===day?'font-bold':'')} key={i}>{days[i]}<span>{!d?'Выходной':d[0]===d[1]?'Круглосуточно':d.join(' – ')}</span></div>)}<small>{v.zone}</small></details>}
- {p&&<details open><summary><RiMapPin2Line/><span className="min-w-0 flex-1 line-clamp-2 break-words" title={p.address}>{shortAddress(p.address)||coords(p)}</span><RiArrowDownSLine/></summary><WorldMap point={p}/><a className="block py-3 text-primary" href={'https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=17/'+p.lat+'/'+p.lon} target="_blank" rel="noreferrer">Открыть на карте ↗</a></details>}
+ {p&&<details open><summary><RiMapPin2Line/><span className="min-w-0 flex-1 line-clamp-2 break-words" title={p.address}>{shortAddress(p.address)||coords(p)}</span><RiArrowDownSLine/></summary><WorldMap point={p}/><a className="block py-3 text-primary" href={mapsUrl(p,shortAddress(p.address))} target="_blank" rel="noreferrer">Открыть в Voidex Maps ↗</a></details>}
  </div>
 }
