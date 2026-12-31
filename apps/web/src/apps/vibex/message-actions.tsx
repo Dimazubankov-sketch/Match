@@ -1,3 +1,5 @@
+import {Trash} from "./jelly"
+import {Reaction, emojis} from "./reactions"
 import {api} from "@/lib/api"
 import {queryClient} from "@/lib/query"
 import {vk} from "./data"
@@ -7,7 +9,7 @@ import {
   RiCheckLine,
   RiCheckboxMultipleLine,
   RiCloseLine,
-  RiDeleteBinLine,
+
   RiFileCopyLine,
   RiPencilLine,
   RiPushpinLine,
@@ -73,6 +75,8 @@ export function MessageMenu({
   const del = useDeleteMessages(chat.id);
   const [deleting, setDeleting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const [expanded,expand]=useState(false)
+  useEffect(()=>expand(false),[state?.msg.id])
   const [pos, setPos] = useState<any>(null)
   const copy=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
@@ -107,7 +111,7 @@ export function MessageMenu({
     // Layout size (not the on-screen box: the menu is still scaling in).
     const m = { width: menu.current.offsetWidth, height: menu.current.offsetHeight };
     const a = state.anchor;
-    const room=deleting||state.deleting?12:62
+    const room=deleting||state.deleting?12:72
     const height=Math.min(a.height,Math.max(56,h.height-m.height-room-30))
     const y=Math.max(room,Math.min(a.top-h.top-6,h.height-m.height-height-22))
     const left=state.msg.mine?a.right-h.left-m.width:a.left-h.left
@@ -154,12 +158,13 @@ export function MessageMenu({
             style={{width:state.anchor.width,left:pos?.x,top:pos?.y,maxHeight:pos?.height}}
             initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={{scale:.97,opacity:0}}
             transition={{type:"spring",stiffness:420,damping:27}}/>}
-          {!deleting&&!state.deleting&&<motion.div className="reaction-strip" initial={{scale:.55,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:(pos?.y||0)-54,[m.mine?"right":"left"]:10}}>
-            {["🔥","❤️","👍","👏","😂","😮","😢"].map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={async()=>{
+          {!deleting&&!state.deleting&&!(m as any).service&&<motion.div className="reaction-strip" data-open={expanded} initial={{scale:.55,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
+            {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={async()=>{
               onClose()
               try{await api.post("/api/vibex/messages/"+m.id+"/reaction",{emoji});await queryClient.invalidateQueries({queryKey:vk.messages(chat.id)})}
               catch{toast({title:"Не удалось поставить реакцию",tone:"danger"})}
-            }}>{emoji}</button>)}
+            }}><Reaction emoji={emoji}/></button>)}
+            <button aria-label={expanded?"Свернуть":"Все реакции"} onClick={()=>expand(!expanded)}>{expanded?"×":"⌄"}</button>
           </motion.div>}
           <motion.div
             ref={menu}
@@ -175,8 +180,8 @@ export function MessageMenu({
           >
             {deleting || state.deleting ? (
               <div className="flex flex-col" data-testid="msg-delete-choice">
-                {item("delete-me", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForMe"), () => remove("me"), true)}
-                {(m.mine||chat.canModerate||(m as any).service) && item("delete-all", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
+                {item("delete-me", <Trash className="size-5" />, t("vibex.chats.deleteForMe"), () => remove("me"), true)}
+                {(m.mine||chat.canModerate||(m as any).service) && item("delete-all", <Trash className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
                 {item("delete-cancel", <RiCloseLine className="size-5" />, t("common.cancel"), () => (state?.deleting ? onClose() : setDeleting(false)))}
               </div>
             ) : (
@@ -197,7 +202,7 @@ export function MessageMenu({
                     (pinned ? removePin : addPin).mutate(m.id, { onError: (e) => toast({ title: errorMessage(t, e), tone: "danger" }) });
                   })}
                 {!(chat.privacy||chat.group?.noCopy) && item("forward", <RiShareForwardLine className="size-5" />, t("vibex.msg.forward"), () => (onClose(), onForward([m.id])))}
-                {item("delete", <RiDeleteBinLine className="size-5" />, t("vibex.chat.delete"), () => setDeleting(true), true)}
+                {item("delete", <Trash className="size-5" />, t("vibex.chat.delete"), () => setDeleting(true), true)}
                 {item("select", <RiCheckboxMultipleLine className="size-5" />, t("vibex.msg.select"), () => (onClose(), onSelect(m)))}
               </div>
             )}
@@ -275,7 +280,7 @@ export function SelectionBar({
               className="flex size-10 items-center justify-center rounded-full text-danger hover:bg-danger-soft disabled:opacity-40"
               data-testid="selection-delete"
             >
-              <RiDeleteBinLine className="size-5" />
+              <Trash className="size-5" />
             </button>
           </>
         )}

@@ -1,4 +1,6 @@
-import {Interests} from "./creator-studio"
+
+import {RiEqualizerLine} from "@remixicon/react"
+import {useVibex as useOptions} from "./store"
 import {Legal} from "./legal"
 import {StoryArchive} from "./stories"
 import {RiInformationLine,RiArchiveLine,RiCalendarLine,RiMapPinLine} from "@remixicon/react"
@@ -29,6 +31,7 @@ export function VibexSettingsScreen() {
   const t = useT();
   const me = useVibexMe();
   const update = useUpdateSettings();
+  const choose=useOptions(s=>s.showInterests)
   const [page,select]=useState("");
   const [archive,showArchive]=useState(false)
   const account=me.data as any
@@ -43,6 +46,7 @@ export function VibexSettingsScreen() {
   const sections=[
     ["profile",w[0]==="Устройства"?"Мой профиль":t("vibex.nav.myPage"),RiUser3Line,"#9460ea"],
     ["appearance",w[1],RiPaletteLine,"#8e64e8"],
+    ["interests","Интересы и мэтчи",RiEqualizerLine,"#8754eb"],
     ["language",w[2],RiGlobalLine,"#3192db"],
     ["devices",w[0],RiDeviceLine,"#eea235"],
     ["notifications",t("vibex.settings.notifications"),RiNotification3Line,"#f16a62"],
@@ -52,7 +56,7 @@ export function VibexSettingsScreen() {
     ["info","Информация",RiInformationLine,"#737787"]
   ] as const;
   const row=([id,title,Icon,color]:typeof sections[number])=>(
-    <button key={id} onClick={()=>id==="archive"?showArchive(true):select(id)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-secondary">
+    <button key={id} onClick={()=>id==="interests"?choose(true):id==="archive"?showArchive(true):select(id)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-secondary">
       <span className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white" style={{backgroundColor:color}}><Icon size={21}/></span>
       <span className="flex-1">{title}</span>
       <span className="text-text-tertiary">{id==="devices"?devices.data?.length:null}</span>
@@ -135,7 +139,7 @@ export function VibexSettingsScreen() {
           testId="vs-presence"
         />
         {me.data?.person.premium&&<Toggle label="Всегда в сети" checked={!!s.privacy.alwaysOnline} onChange={alwaysOnline=>privacy({alwaysOnline,presence:alwaysOnline?"everyone":s.privacy.presence})} testId="vs-online" />}
-        <Interests/>
+
         <Blocked ids={s.privacy.blocked} onUnblock={(id) => privacy({ blocked: s.privacy.blocked.filter((x) => x !== id) })} />
       </Group>}
 

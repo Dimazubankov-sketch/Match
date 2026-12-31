@@ -30,9 +30,9 @@ export function ChatHeader({ chat, onBack, onInfo, onSearch, onProfile, floating
       right={
         <button
           type="button"
-          onClick={chat.group ? onInfo : onProfile}
+          onClick={chat.group || (peer as any)?.bot ? onInfo : onProfile}
           className="vx-glass-strong relative flex size-10 shrink-0 items-center justify-center rounded-full p-[2px] shadow-tile transition-transform active:scale-95"
-          aria-label={chat.group ? t("vibex.info.title") : t("vibex.info.openProfile")}
+          aria-label={chat.group || peer?.bot ? t("vibex.info.title") : t("vibex.info.openProfile")}
           data-testid="chat-header-avatar"
         >
           {chat.group ? (
@@ -40,7 +40,7 @@ export function ChatHeader({ chat, onBack, onInfo, onSearch, onProfile, floating
           ) : (
             <>
               <Avatar name={peer!.name} userId={peer!.id} version={peer!.avatarVersion} size={36} />
-              <PresenceDot presence={peer!.presence} size={10} />
+              {!peer?.bot&&<PresenceDot presence={peer!.presence} size={10} />}
             </>
           )}
         </button>
@@ -81,7 +81,7 @@ export function ChatHeader({ chat, onBack, onInfo, onSearch, onProfile, floating
           {chat.group ? (
             <span className="block max-w-full truncate text-[11.5px] leading-[1.2] text-text-tertiary">{countMembers(chat.group.members.length)}</span>
           ) : (
-            <span className="text-[12px] leading-[1.2] text-text-secondary">{peer?.presence?.state==="online"?"в сети":"был(а) недавно"}</span>
+            <span className="text-[12px] leading-[1.2] text-text-secondary">{(chat as any).assistant==="ai"&&!(chat as any).privacy?"ИИ · OpenRouter":peer?.bot?"Бот · "+peer?.address:(chat as any).assistant?"Автоответчик":peer?.presence?.state==="online"?"в сети":"был(а) недавно"}</span>
           )}
         </button>
       </span>

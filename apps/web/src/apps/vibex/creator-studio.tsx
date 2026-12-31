@@ -4,14 +4,14 @@ import {useQuery} from '@tanstack/react-query'
 import {RiArrowLeftSLine,RiArrowRightSLine,RiLineChartLine,RiMegaphoneLine,RiLockLine,RiWallet3Line} from '@remixicon/react'
 import {api} from '@/lib/api'
 import {queryClient} from '@/lib/query'
-import {useVibexMe,vk} from './data'
+import {useVibexMe} from './data'
 import {useVibex} from './store'
 import './creator-studio.css'
 
 type Template={price:number;topic:string;hours:number}
 type Wallet={balance:number;topics:string[];template:Template}
 const states={active:'Идёт показ',paused:'На паузе',empty:'Недостаточно средств',ended:'Завершена',scheduled:'Запланирована'}
-type Campaign=Template&{id:string;title:string;status:keyof typeof states;kind:'story'|'post';start:number;end:number;spent:number;views:number}
+type Campaign=Template&{stats:{clicks:number;visitors:number;subscribers:number;likes:{id:string;title:string;count:number}[]};id:string;title:string;status:keyof typeof states;kind:'story'|'post';start:number;end:number;spent:number;views:number}
 const metrics={posts:'Просмотры публикаций',profile:'Просмотры профиля',stories:'Просмотры историй',likes:'Мэтчи',comments:'Комментарии',reposts:'Репосты',bookmarks:'В закладки',follows:'Новые подписки'}
 type Metric=keyof typeof metrics
 type Data=Wallet&{today:string;metrics:Record<string,Partial<Record<Metric,number>>>;followers:number;content:{id:string;title:string;views:number;created:string;story:boolean}[];campaigns:Campaign[]}
@@ -23,25 +23,6 @@ export function useAdWallet(enabled:boolean){
  const ready=!!data&&data.balance>=data.template.price
  const hint=!data?'Проверяем баланс…':ready?rub(data.template.price)+' за показ · '+data.template.hours+' ч · '+(data.template.topic||'Все интересы'):'Пополните баланс в разделе «Творческая студия → Реклама»'
  return {ready,hint}
-}
-
-export function Interests(){
- const [busy,set]=useState(false),[error,report]=useState(false)
- const key=['vibex','interests']
- const {data}=useQuery({queryKey:key,queryFn:()=>api.get<{topics:string[];chosen:string[]}>('/api/vibex/interests')})
- async function toggle(t:string){
-  if(!data||busy)return
-  set(true);report(false)
-  const topics=data.chosen.includes(t)?data.chosen.filter(x=>x!==t):[...data.chosen,t]
-  try{
-   queryClient.setQueryData(key,await api.post('/api/vibex/interests',{topics}))
-   for(const queryKey of [vk.feed,vk.stories])void queryClient.invalidateQueries({queryKey})
-  }catch{report(true)}finally{set(false)}
- }
- return <details className="py-3"><summary className="cursor-pointer">Мои интересы</summary>
-  <p className="my-2 text-sm text-text-secondary">Выберите темы для рекламных рекомендаций. Без выбора показываем только рекламу для всех.</p>
-  <div className="cs-pills flex-wrap">{data?.topics.map(t=><button key={t} disabled={busy} aria-pressed={data.chosen.includes(t)} onClick={()=>toggle(t)}>{t}</button>)}</div>
-  {error&&<p role="alert">Не удалось сохранить интересы</p>}</details>
 }
 
 type Page='menu'|'analytics'|'ads'
@@ -113,6 +94,14 @@ function Analytics({data:d}:{data:Data}){
    </svg>
    <small className="flex justify-between"><span>{label(dates[days])}</span><span>{label(d.today)}</span></small>
   </section>
+  {d.campaigns.some(c=>c.kind==='post')&&<section><h2>Рекламные посты · за всё время</h2>
+   <small>Переходы по имени или аватару автора. Подписки и отметки на других постах учитываются в течение 24 часов после последнего перехода. Мэтчи на самой рекламе считаются сразу.</small>
+   {d.campaigns.filter(c=>c.kind==='post').map(({id,title,stats:s,views})=><div className="cs-entry" key={id}>
+    <b>{title}</b><small>{views} показов · {s.clicks} переходов · {s.visitors} человек</small>
+    <strong>{s.subscribers} подписок · {s.likes.reduce((n,l)=>n+l.count,0)} мэтчей</strong>
+    {s.likes.map(l=><small key={l.id}>♥ {l.count} · {l.title}</small>)}
+   </div>)}
+  </section>}
   {tab===1&&<section><h2>Публикации за период</h2><small>Уникальные зрители за всё время</small>
    {d.content.filter(x=>Date.parse(x.created)+10800000>=Date.parse(dates[days])).sort((a,b)=>b.views-a.views).map(x=><div className="cs-entry" key={x.id}><b>{x.title}</b><small>{stamp(x.created)} · {x.views} зрителей</small></div>)}
   </section>}

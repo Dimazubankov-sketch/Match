@@ -1,5 +1,7 @@
+import {Trash} from "./jelly"
+import {queryClient} from "@/lib/query"
 import { BlockTools, Crop, TablePicker, GridTable, CodeEditor, Code } from "./article-tools"
-import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react"
+import { useEffect, useRef, useState, useMemo } from "react"
 import { createPortal } from "react-dom"
 import DOMPurify from "dompurify"
 import {
@@ -8,7 +10,7 @@ import {
   RiArticleLine,
   RiImageAddLine,
   RiEditLine,
-  RiDeleteBinLine,
+
   RiAddLine,
   RiCloseLine,
   RiDoubleQuotesL,
@@ -82,10 +84,40 @@ const ready = (a: Draft) =>
     a.blocks.some((b) => b.cells?.some((row) => row.some((v) => v.trim()))) ||
     a.blocks.some((b) => b.kind === "media" || (b.kind !== "html" && b.text.trim())))
 const warn = (title: string) => toast({ title, tone: "danger" })
-const Formula = lazy(() => import("./formula"))
+
 
 function Surface({ back, children }: { back: () => void; children: React.ReactNode }) {
   const vv = useVisualViewport(true)
+  useEffect(()=>{
+    let frame=0,timer=0
+    function reveal(){
+      const el=document.activeElement as HTMLElement|null
+      const pane=el?.closest<HTMLElement>(".article-scroll")
+      if(!el||!pane||!el.matches("input,textarea,[contenteditable=true]"))return
+      const sel=window.getSelection()
+      let box=el.getBoundingClientRect()
+      if(el.isContentEditable&&sel?.focusNode&&el.contains(sel.focusNode)){
+        const range=document.createRange()
+        range.setStart(sel.focusNode,sel.focusOffset);range.collapse(true)
+        const rect=range.getClientRects()[0]
+        if(rect?.height)box=rect
+      }
+      const bounds=pane.getBoundingClientRect()
+      const viewport=window.visualViewport
+      const bottom=Math.min(bounds.bottom,viewport?viewport.height+viewport.offsetTop:innerHeight)-28
+      const top=Math.max(bounds.top,viewport?.offsetTop||0)+18
+      if(box.bottom>bottom)pane.scrollTop+=box.bottom-bottom
+      else if(box.top<top)pane.scrollTop-=top-box.top
+    }
+    function schedule(){
+      cancelAnimationFrame(frame);clearTimeout(timer)
+      frame=requestAnimationFrame(reveal);timer=window.setTimeout(reveal,300)
+    }
+    const events=["selectionchange","focusin","input","pointerup"]
+    events.forEach(k=>document.addEventListener(k,schedule))
+    schedule()
+    return ()=>{events.forEach(k=>document.removeEventListener(k,schedule));cancelAnimationFrame(frame);clearTimeout(timer)}
+  },[vv?.height,vv?.top])
   useEffect(() => {
     function esc(e: KeyboardEvent) {
       if (e.key !== "Escape") return
@@ -255,11 +287,7 @@ function Piece({ b }: { b: Block }) {
     case "table":
       return <GridTable cells={b.cells!} />
     case "math":
-      return (
-        <Suspense fallback={b.text}>
-          <Formula text={b.text} />
-        </Suspense>
-      )
+      return <p>{b.text}</p>
     case "post":
       return <Embedded id={b.text} />
     case "link":
@@ -407,6 +435,7 @@ export function ArticleLibrary(props: SelectionProps) {
   const [list, set] = useState<Library>(),
     [error, failed] = useState(false),
     [published, tab] = useState(false)
+  const [editingPost,target]=useState<string>()
   const [draft, edit] = useState<Draft>(),
     [post, read] = useState<Post>()
   function refresh() {
@@ -424,9 +453,10 @@ export function ArticleLibrary(props: SelectionProps) {
     return (
       <Editor
         {...props}
-        initial={draft}
+        editingPost={editingPost} initial={draft}
         back={(d) => {
-          if (list) props.sync([...list.drafts.filter((a) => a.id !== d.id), d].filter(ready))
+          target(undefined)
+          if (list&&!editingPost) props.sync([...list.drafts.filter((a) => a.id !== d.id), d].filter(ready))
           edit(undefined)
           refresh()
         }}
@@ -467,13 +497,13 @@ export function ArticleLibrary(props: SelectionProps) {
           ) : published ? (
             list.published.length ? (
               list.published.map((p) => (
-                <button
-                  key={p.id}
-                  className="block w-full border-b border-border py-4 text-left font-semibold"
+                <div key={p.id} className="flex items-center gap-2 border-b border-border">
+                <button className="flex-1 py-4 text-left font-semibold"
                   onClick={() => read(p)}
                 >
                   {p.article?.title}
                 </button>
+                <button className="p-3 text-primary" aria-label="Редактировать статью" onClick={()=>{target(p.id);edit(p.article!)}}><RiEditLine size={20}/></button></div>
               ))
             ) : (
               <p className="my-12 text-center text-text-secondary">Пока нет опубликованных статей</p>
@@ -506,7 +536,7 @@ export function ArticleLibrary(props: SelectionProps) {
                       }
                   }}
                 >
-                  <RiDeleteBinLine size={18} />
+                  <Trash size={18} />
                 </button>
               </div>
             ))
@@ -583,12 +613,12 @@ function upgrade(draft: Draft) {
 }
 import {useVibexMe} from "./data"
 function Editor({
-  initial,
+  editingPost,initial,
   fromPost,
   attach,
   back,
   close,
-}: SelectionProps & { initial: Draft; back: (draft: Draft) => void }) {
+}: SelectionProps & { editingPost?:string;initial: Draft; back: (draft: Draft) => void }) {
   const me = useVibexSelf()!
   const create = useCreatePost()
   const [history, setHistory] = useState(() => ({
@@ -659,6 +689,7 @@ function Editor({
     return job
   }
   useEffect(() => {
+    if (editingPost){note(history.index?"Изменено":"Опубликовано");return}
     if (a === queued.current) return
     note("Изменено")
     const timer = setTimeout(() => void save(a), 700)
@@ -672,10 +703,20 @@ function Editor({
     }
   }, [a])
   async function finish(mode: "back" | "publish" | "attach") {
+    if(editingPost&&mode==="back"){
+      if(history.index&&!confirm("Выйти без сохранения изменений?"))return
+      return back(initial)
+    }
     if(count>limit){warn("Сократите статью на "+(count-limit)+" знаков");return}
     if (busy) return
     lock(true)
     try {
+      if(editingPost){
+        const updated=await api.post<Draft>(path+"/"+editingPost,{...a,revision:initial.revision})
+        void queryClient.invalidateQueries({queryKey:["vibex"]})
+        toast({title:"Статья обновлена"})
+        return back(updated)
+      }
       await save(a)
       if (mode === "back") return back({ ...a, revision: seq.current })
       if (mode === "attach") return attach({ ...a, revision: seq.current })
@@ -767,7 +808,7 @@ function Editor({
       className="article-cta"
       onClick={() => finish(fromPost ? "attach" : "publish")}
     >
-      {fromPost ? "Добавить" : "Опубликовать"}
+      {editingPost?"Сохранить":fromPost ? "Добавить" : "Опубликовать"}
     </button>
   )
   if (preview) return <Reader article={a} author={me.firstName} back={() => show(false)} action={submit} />
@@ -789,7 +830,7 @@ function Editor({
       insert(block("post", id))
       return
     }
-    insert(block(menu === "LaTeX" ? "math" : "link", text))
+    insert(block("link", text))
   }
   return (
     <Surface back={() => (menu ? open("") : finish("back"))}>
@@ -806,7 +847,7 @@ function Editor({
         >
           <span className="hidden sm:inline">Предпросмотр</span><RiEyeLine className="sm:hidden" size={18}/>
         </button>
-        {fromPost && submit}
+        {(fromPost||editingPost) && submit}
       </header>
       <div className="article-scroll" onClick={() => open("")} onKeyDown={e=>{
         if (!(e.ctrlKey || e.metaKey) || e.altKey || !["KeyZ","KeyY"].includes(e.code)) return
@@ -898,14 +939,14 @@ function Editor({
                   <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
                     <button aria-label="Выше" onClick={()=>move(i,-1)}>↑</button>
                     <button aria-label="Ниже" onClick={()=>move(i,1)}>↓</button>
-                    <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><RiDeleteBinLine size={18}/></button>
+                    <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><Trash size={18}/></button>
                   </div>
                 </> : b.kind==="quote"||b.kind==="pull"?<>
                   <Quote b={b} edit={patch=>change(b.id,patch)}/>
                   <div className="flex justify-end items-center gap-4 py-2 text-sm text-text-secondary">
                    <label className="mr-auto flex items-center gap-2">Цвет обводки<input type="color" className="w-8 h-7" value={b.accent||"#3985fa"} onChange={e=>change(b.id,{accent:e.target.value})}/></label>
                    <button aria-label="Выше" onClick={()=>move(i,-1)}>↑</button><button aria-label="Ниже" onClick={()=>move(i,1)}>↓</button>
-                   <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><RiDeleteBinLine size={18}/></button>
+                   <button aria-label="Удалить блок" onClick={()=>removeBlock(i)}><Trash size={18}/></button>
                   </div>
                 </> : b.kind === "media" || b.kind === "table" || b.kind === "code" ? (
                   <BlockTools
@@ -940,7 +981,7 @@ function Editor({
                         </button>
                       )}
                       <button aria-label="Удалить блок" onClick={() => removeBlock(i)}>
-                        <RiDeleteBinLine size={18} />
+                        <Trash size={18} />
                       </button>
                     </div>
                   </>
@@ -981,7 +1022,7 @@ function Editor({
               <>
                 <button onClick={()=>insert({...block("fold"),heading:""})}>Сворачиваемый блок</button>
                 <button onClick={() => upload.current?.click()}>Медиафайлы и GIF</button>
-                {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "LaTeX", "Таблица"].map((k) => (
+                {["Публикация", "Предпросмотр ссылки", "Разделитель", "Код", "Таблица"].map((k) => (
                   <button key={k} onClick={() => (k === "Разделитель" ? insert(block("line")) : toggle(k))}>
                     {k}
                   </button>
@@ -1015,7 +1056,7 @@ function Editor({
                   value={value}
                   onChange={(e) => write(e.target.value)}
                 />
-                {menu === "LaTeX" && <Piece b={block("math", value)} />}
+
                 <button className="article-cta" onClick={addSpecial}>
                   Вставить
                 </button>

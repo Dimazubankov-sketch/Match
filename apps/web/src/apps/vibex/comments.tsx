@@ -1,8 +1,9 @@
+import {Trash} from "./jelly"
 import {SendArrow} from "./send-arrow"
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "@/lib/api";
-import { RiHeart3Fill, RiHeart3Line, RiArrowLeftLine, RiChat1Line, RiCloseLine, RiDeleteBinLine, RiSendPlane2Fill } from "@remixicon/react";
+import { RiHeart3Fill, RiHeart3Line, RiArrowLeftLine, RiChat1Line, RiCloseLine,  RiSendPlane2Fill } from "@remixicon/react";
 import { VIBEX_COMMENT_MAX, type VibexCommentDto } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
@@ -121,7 +122,7 @@ function Screen({ postId }: { postId: string }) {
           className="flex size-8 shrink-0 items-center justify-center self-start rounded-full text-text-tertiary opacity-60 hover:bg-surface-hover hover:text-danger group-hover:opacity-100"
           data-testid="comment-delete"
         >
-          <RiDeleteBinLine className="size-4" />
+          <Trash className="size-4" />
         </button>
       )}
     </div>

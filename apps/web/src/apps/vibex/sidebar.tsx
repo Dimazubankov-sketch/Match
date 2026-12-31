@@ -55,6 +55,7 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
   const unread = (useChats().data ?? []).reduce((n, c) => n + c.unread, 0);
   const activityUnread = useActivityCount().data?.unread ?? 0;
   const showStudio=useVibex(s=>s.showStudio)
+  const showBots=useVibex(s=>s.showBots)
   const showPremium=useVibex(s=>s.showPremium)
   const showArticles=useVibex(s=>s.showArticles)
   const rail = variant === "rail";
@@ -146,9 +147,9 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
         <button type="button" aria-label="Статьи" onClick={()=>{onClose?.();showArticles(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
           <RiArticleLine className="size-[22px] shrink-0 text-text-secondary"/>{!collapsed&&"Статьи"}
         </button>
-        <button type="button" aria-label="Боты" aria-disabled="true" className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
+        <button type="button" aria-label="Мои боты" onClick={()=>{onClose?.();showBots(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text",collapsed?"justify-center":"gap-3 px-3")}>
           <svg className="size-[22px] text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="4" y="7.5" width="16" height="13" rx="3"/><path d="M12 7V3m-2 0h4M4 12H2m18 0h2M8 13v2m8-2v2"/></svg>
-          {!collapsed&&"Боты"}
+          {!collapsed&&"Мои боты"}
         </button>
         <button type="button" aria-label="Подписки" onClick={()=>{onClose?.();showPremium(true)}} className={cx("flex h-12 items-center rounded-[14px] text-[15.5px] font-medium text-text hover:bg-surface-hover",collapsed?"justify-center":"gap-3 px-3")}>
           <svg aria-hidden className="size-[22px] text-text-secondary" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="none"><path d="M4 19 2 7l6 4 4-7 4 7 6-4-2 12Z"/></svg>{!collapsed&&"Подписки"}

@@ -30,6 +30,7 @@ export const VIBEX_COVER_MAX_BYTES = 8 * 1024 * 1024;
 export const VIBEX_PAGE = 30;
 
 export interface VibexPersonDto {
+  bot?:boolean;
   premium?: boolean
   id: string;
   firstName: string;
@@ -115,6 +116,8 @@ export const MapPointSchema = z.object({
 export type MapPoint = z.infer<typeof MapPointSchema>
 export interface VibexMessageDto {
   location?: MapPoint & { updatedAt:number; until?:number }
+  gift?:{plan:'month'|'year';until:number}
+  automated?:boolean;reactions?:string[];myReaction?:string;service?:boolean;
   tasks?: {text:string;done:boolean}[]
   poll?:PollResult;
   id: string;
@@ -208,6 +211,12 @@ export type VibexMessageKind = "text" | "voice" | "circle";
 
 export type Business = {location?: {address:string;lat:number;lon:number}|null;hours?: ([string,string]|null)[]|null;zone?:string}
 export interface VibexProfileDto {
+  price?:number
+  locked?:boolean
+  until?:number|null
+  members?:number
+  earnings?:number
+  commission?:number
   business?: Business | null
   person: VibexPersonDto;
   posts: number;
@@ -248,6 +257,7 @@ export interface VibexCommentDto {
 
 /** One VOIDEX account = one Vibex profile, created automatically; `person` is how others see me. */
 export interface VibexMeDto {
+  chooseInterests?:boolean
   subscription?: {plan:'year'|'month';until:number} | null
   joinedAt?: string;
   city?: string;
@@ -460,7 +470,12 @@ export const VibexActivateSchema = z.object({
 export const VIBEX_STORY_TTL_MS = 24 * 60 * 60 * 1000;
 export const VIBEX_STORY_TYPES = [...VIBEX_POST_IMAGE_TYPES, ...VIBEX_POST_VIDEO_TYPES];
 
+export type StoryTransform={x:number;y:number;w:number;h:number;angle:number;brightness:number;contrast:number;saturation:number}
+export type StoryLayer=StoryTransform&{file:VibexFileDto}
 export interface VibexStoryDto {
+  base?:StoryTransform
+  layers?:StoryLayer[]
+  clipMs?:number
   hours?: number; ad?: boolean; link?: string
   studio?: boolean;
   overlay?: VibexFileDto | null;
@@ -624,6 +639,7 @@ export interface VibexActivityPageDto {
 
 /** Step 2.10: the Search tab (people first: exact address, then names; then posts). */
 export interface VibexSearchDto {
+  bots?: (VibexPersonDto & {description:string})[];
   people: VibexPersonDto[];
   posts: VibexPostDto[];
   /** Step 2.11: which of `people` I follow (the Search tab shows «Подписаться» / «Вы подписаны»). */

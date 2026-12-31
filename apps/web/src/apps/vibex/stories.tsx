@@ -1,3 +1,5 @@
+import {Trash} from "./jelly"
+import {Layer,place} from "./story-layers"
 import {api} from "@/lib/api"
 import {highlighted} from "./mentions"
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +11,7 @@ import {
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiCloseLine,
-  RiDeleteBinLine,
+
   RiEyeLine,
   RiHeart3Fill,
   RiHeart3Line,
@@ -327,7 +329,7 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
     const tick = (now: number) => {
       elapsed.current += now - last;
       last = now;
-      const p = Math.min(1, elapsed.current / PHOTO_MS);
+      const p = Math.min(1, elapsed.current / (story.clipMs||PHOTO_MS));
       setProgress(p);
       if (p >= 1) nextStory();
       else raf = requestAnimationFrame(tick);
@@ -462,7 +464,7 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
               ref={video}
               key={story.id}
               src={src}
-              className={story.studio?"size-full object-cover":"size-full object-contain"}
+              style={place(story.base)} className={story.studio?"size-full object-cover":"size-full object-contain"}
               autoPlay
               playsInline
               muted={muted}
@@ -475,8 +477,9 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
               onPlaying={recordView} data-testid="story-video"
             />
           ) : (
-            <img onLoad={recordView} key={story.id} src={src} alt="" className={story.studio?"size-full object-cover":"size-full object-contain"} draggable={false} data-testid="story-image" />
+            <img onLoad={recordView} key={story.id} src={src} alt="" style={place(story.base)} className={story.studio?"size-full object-cover":"size-full object-contain"} draggable={false} data-testid="story-image" />
           )}
+          {src&&story.layers?.map((item,i)=><Layer key={item.file.id+i} item={item} paused={stopped}/>)}
           {overlay&&<img className="pointer-events-none absolute inset-0 size-full" alt="" src={overlay}/>}
           {story.caption&&<div className="story-subtitle">{highlighted(story.caption)}</div>}
           </div>
@@ -557,7 +560,7 @@ function Viewer({ groups, startPerson, onClose, onArchive }: { groups: VibexStor
               <RiArchiveLine className="size-5" />
             </button>
             <button type="button" onClick={() => setDeleting(true)} aria-label={t("vibex.stories.delete")} title={t("vibex.stories.delete")} className="flex size-10 items-center justify-center rounded-full bg-white/15" data-testid="story-delete">
-              <RiDeleteBinLine className="size-5" />
+              <Trash className="size-5" />
             </button>
           </div>
         ) : (
@@ -780,8 +783,9 @@ function ArchiveTile({ story, onOpen }: { story: VibexStoryDto; onOpen: () => vo
   const { data: src } = useFileUrl(story.file.id);
   return (
     <button type="button" onClick={onOpen} className="relative aspect-[9/14] overflow-hidden rounded-xl bg-surface-secondary" data-testid="archive-story">
-      {src && (story.kind === "video" ? <video src={src} muted playsInline preload="metadata" className="size-full object-cover" /> : <img src={src} alt="" className="size-full object-cover" />)}
-      {overlay&&<img className="absolute inset-0 size-full object-cover" alt="" src={overlay}/>}
+      {src && (story.kind === "video" ? <video src={src} muted playsInline preload="metadata" style={place(story.base)} className="absolute size-full object-cover" /> : <img src={src} alt="" style={place(story.base)} className="absolute size-full object-cover" />)}
+      {src&&story.layers?.map((item,i)=><Layer key={item.file.id+i} item={item} paused={true}/>)}
+          {overlay&&<img className="absolute inset-0 size-full object-cover" alt="" src={overlay}/>}
       <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 pb-1.5 pt-4 text-left text-[11.5px] text-white">{story.ad&&"Реклама · "}{formatRelative(story.createdAt, lang)}</span>
     </button>
   );

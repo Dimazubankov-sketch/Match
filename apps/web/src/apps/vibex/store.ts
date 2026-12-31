@@ -17,6 +17,9 @@ export interface VibexUiState {
   stack: VibexPage[];
   historyKind: HistoryKind;
   studio:boolean;showStudio:(open:boolean)=>void;
+  bots:boolean;showBots:(v:boolean)=>void;
+  interests:boolean;showInterests:(open:boolean)=>void;
+  gift:{id:string;name:string}|null;showGift:(chat:{id:string;name:string}|null)=>void;
   premium:boolean;showPremium:(open:boolean)=>void;
   articles:boolean;showArticles:(open:boolean)=>void;
   composing: boolean;
@@ -54,6 +57,9 @@ export function createVibexStore() {
     stack: [],
     historyKind: "liked",
     studio:false,showStudio:studio=>set({studio}),
+    bots:false,showBots:bots=>set({bots}),
+    interests:false,showInterests:interests=>set({interests}),
+    gift:null,showGift:gift=>set({gift}),
     premium:false,showPremium:premium=>set({premium}),
     articles:false,showArticles:articles=>set({articles}),
     composing: false,

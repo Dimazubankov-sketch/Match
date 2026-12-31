@@ -1,3 +1,4 @@
+import {Trash} from "./jelly"
 import {PhotoZoom} from "./photo-zoom"
 import {useDragControls} from "motion/react"
 import {Options} from "./appearance"
@@ -9,7 +10,7 @@ import {
   RiArrowLeftSLine,
   RiBellLine,
   RiNotificationOffLine,
-  RiDeleteBin6Line,
+
   RiEraserLine,
   RiFileLine,
   RiLinkM,
@@ -95,14 +96,14 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
       ? { id: "unblock", label: t("vibex.info.unblock"), icon: <RiProhibited2Line />, onSelect: () => settings.mutate({ privacy: { blocked: me!.settings.privacy.blocked.filter((x) => x !== peer.id) } }) }
       : { id: "block", label: t("vibex.info.block"), icon: <RiProhibited2Line />, onSelect: () => setConfirm("block"), danger: true },
     {id:"clear-history", label:"Очистить историю",icon:<RiEraserLine/>,onSelect:()=>setMenu("clear")},
-    {id:"delete-chat",label:"Удалить чат",icon:<RiDeleteBin6Line/>,danger:true,onSelect:()=>setMenu("delete")},
+    {id:"delete-chat",label:"Удалить чат",icon:<Trash/>,danger:true,onSelect:()=>setMenu("delete")},
   ]
   const options:MenuItem[]=menu==="clear"?[
     {id:"clear-me",label:"Очистить у себя",icon:<RiEraserLine/>,onSelect:()=>setConfirm("clear-me")},
     {id:"clear-all",label:"Очистить у всех",icon:<RiEraserLine/>,danger:true,onSelect:()=>setConfirm("clear-all")}
   ]:menu==="delete"?[
-    {id:"delete-me",label:"Удалить у себя",icon:<RiDeleteBin6Line/>,onSelect:()=>setConfirm("delete-me")},
-    {id:"delete-all",label:"Удалить у всех",icon:<RiDeleteBin6Line/>,danger:true,onSelect:()=>setConfirm("delete-all")}
+    {id:"delete-me",label:"Удалить у себя",icon:<Trash/>,onSelect:()=>setConfirm("delete-me")},
+    {id:"delete-all",label:"Удалить у всех",icon:<Trash/>,danger:true,onSelect:()=>setConfirm("delete-all")}
   ]:moreItems
 
   const runConfirm = () => {
@@ -150,9 +151,9 @@ export function ChatInfo({ chat, onClose, onJump, onCall, onProfile, onDeleted }
           <p className="text-[15px] text-text-secondary">@{peer.handle}</p>
           {bio&&<p className="mt-2 text-sm line-clamp-5 break-words">{bio}</p>}
           <div className="my-7 grid grid-cols-4 w-full max-w-sm text-[13px] [&_svg]:mx-auto [&_svg]:mb-2 [&_svg]:size-12 [&_svg]:rounded-full [&_svg]:bg-surface-secondary [&_svg]:p-3">
-            <button onClick={onProfile}><RiUserFill/>Профиль</button>
+            {!peer.bot?<><button onClick={onProfile}><RiUserFill/>Профиль</button>
             <button onClick={()=>onCall("audio")}><RiPhoneFill/>Позвонить</button>
-            <button onClick={()=>onCall("video")}><RiVidiconFill/>Видео</button>
+            <button onClick={()=>onCall("video")}><RiVidiconFill/>Видео</button></>:<span className="col-span-3 self-center text-text-secondary">Бот · @{peer.handle}</span>}
         <button ref={moreRef}  aria-label="Ещё" onClick={()=>setMenu("more")}><RiMoreFill/>Ещё</button>
           </div>
         </div>

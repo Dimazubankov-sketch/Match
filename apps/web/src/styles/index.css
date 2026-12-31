@@ -510,7 +510,7 @@ img[data-system-asset] { pointer-events: none; }
  */
 @media (hover: none) and (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
-  textarea,
+  textarea:not([data-mention="label"]),
   select,
   [contenteditable="true"],
   [contenteditable=""] {

@@ -1,6 +1,7 @@
+import {Trash} from "./jelly"
 import {useLayoutEffect,useRef,useState} from "react"
 import {AnimatePresence,motion,useReducedMotion} from "motion/react"
-import {RiCloseLine,RiDeleteBin6Line,RiFileLine} from "@remixicon/react"
+import {RiCloseLine,RiFileLine} from "@remixicon/react"
 import type {VibexFileDto} from "@voidex/shared"
 
 export type Attachment={order:number;failed?:boolean;key:string;file:File;url:string|null;kind:"image"|"video"|"file";progress:number;ctl:AbortController;dto:VibexFileDto|null}
@@ -25,7 +26,7 @@ function MediaPreview({item,close,remove}:{item:Attachment;close:()=>void;remove
    {item.kind==="video"?<video src={item.url!} controls playsInline/>:<img src={item.url!} alt={item.file.name} draggable={false}/>}
   </motion.div>
   <button aria-label="Закрыть" onClick={close}><RiCloseLine/></button>
-  <button aria-label="Удалить вложение" onClick={remove}><RiDeleteBin6Line/></button>
+  <button aria-label="Удалить вложение" onClick={remove}><Trash/></button>
  </dialog>
 }
 

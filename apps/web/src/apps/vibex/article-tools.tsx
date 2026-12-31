@@ -1,10 +1,11 @@
+import {Trash} from "./jelly"
 import { useState, useRef, useEffect, lazy, Suspense } from "react"
 import {
   RiCloseLine,
   RiCheckLine,
   RiArrowUpLine,
   RiArrowDownLine,
-  RiDeleteBinLine,
+
   RiMoreFill,
   RiCropLine,
   RiCloseCircleLine,
@@ -552,7 +553,7 @@ export function BlockTools({
                   Переместить вниз
                 </button>
                 <button style={{ color: "#ff585e" }} onClick={remove}>
-                  <RiDeleteBinLine />
+                  <Trash />
                   Удалить
                 </button>
               </>

@@ -1,3 +1,5 @@
+import {Gift,Trash} from "./jelly"
+import {FindBots} from "./bots"
 import {useQuery} from "@tanstack/react-query"
 import {queryClient} from "@/lib/query"
 import {api} from "@/lib/api"
@@ -10,7 +12,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   RiCheckLine, RiCloseLine,
-  RiDeleteBinLine,
+
   RiEyeLine,
   RiSettings4Line,
   RiNotification3Line,
@@ -280,8 +282,8 @@ export function ChatsPane({ header }: { header?: (stack: ReactNode) => ReactNode
         {!editing&&tabs&&<div className="mx-3 my-2 grid grid-cols-3 gap-1" role="tablist" aria-label="Разделы чатов">
          {[["direct","Чаты"],["group","Беседы"],["bot","Боты"]].map(([id,label])=><button key={id} role="tab" aria-selected={section===id} onClick={()=>choose(id!)} className={"rounded-full py-2 text-sm font-medium transition-colors "+(section===id?"bg-surface-secondary text-text":"text-text-secondary")}>{label}</button>)}
         </div>}
-        {!editing&&!tabs&&query.trim()&&"match".includes(query.trim().toLowerCase())&&<BotRow/>}
-        {query.trim() && !editing ? category==="bot"?("match".includes(query.trim().toLowerCase())?<BotRow/>:<p className="p-4 text-center text-text-secondary">Ничего не найдено</p>):<ChatSearchResults category={category} query={query} onDone={() => setQuery("")} /> : <ChatList category={editing?"all":category} actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
+        {!editing&&category==="all"&&query.trim()&&<FindBots q={query.trim()}/>}{!editing&&!tabs&&query.trim()&&"match".includes(query.trim().toLowerCase())&&<BotRow/>}
+        {query.trim() && !editing ? category==="bot"?<>{"match".includes(query.trim().toLowerCase().replace(/^@/,""))&&<BotRow/>}<FindBots only q={query.trim()}/></>:<ChatSearchResults category={category} query={query} onDone={() => setQuery("")} /> : <ChatList category={editing?"all":category} actions={actions} order={order} edit={editing ? { selected, toggle } : undefined} />}
         <div className="h-24" aria-hidden />
       </div>
 
@@ -381,7 +383,7 @@ function EditBar({ open, selected, onDone }: { open: boolean; selected: Set<stri
               {n ? t("vibex.chats.editSelected", { n }) : ""}
             </span>
             <button type="button" disabled={!n} onClick={() => setAsking(true)} className={cx(btn, "text-danger hover:bg-danger/10")} data-testid="chats-edit-delete">
-              <RiDeleteBinLine className="mr-1.5 size-[18px]" />
+              <Trash className="mr-1.5 size-[18px]" />
               {t("vibex.chats.delete")}
             </button>
           </motion.div>
@@ -509,10 +511,10 @@ function ChatSearchResults({ query, onDone,category }: { category:string;query: 
   // Instant local matches while the server answers.
   const lower = q.toLowerCase();
   const local = chats.filter((c) => chatTitle(c).toLowerCase().includes(lower) || (c.peer?.address ?? "").toLowerCase().includes(lower));
-  const chatHits = (found.data?.chats ?? local).filter(c=>category==="all"||category===c.kind);
+  const chatHits = (found.data?.chats ?? local).filter(c=>category==="all"||category===(c.peer?.bot?"bot":c.kind));
   const inChats = new Set(chats.flatMap((c) => (c.peer ? [c.peer.id] : [])));
   const newPeople = category==="group"||category==="bot"?[]:(people.data ?? []).filter((p) => !inChats.has(p.id));
-  const messages = (found.data?.messages ?? []).filter(m=>category==="all"||category===m.chat.kind);
+  const messages = (found.data?.messages ?? []).filter(m=>category==="all"||category===(m.chat.peer?.bot?"bot":m.chat.kind));
   const open = (id: string) => {
     onDone();
     openChat(id);
@@ -604,6 +606,8 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
   const pinLimit=useVibexMe().data?.person.premium?10:5
   const pinnedIds = (useChats().data ?? []).filter((c) => c.pinnedPosition !== null).sort((a, b) => a.pinnedPosition! - b.pinnedPosition!).map((c) => c.id);
   const [deleting, setDeleting] = useState(false);
+  const gift=useVibex(s=>s.showGift)
+  const self=useVibexSelf()
   const pinned = chat.pinnedPosition !== null;
   const remove = (scope: "me" | "all") => {
     onDone();
@@ -645,16 +649,20 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
           onDone();
         },
       )}
+      {chat.peer&&!chat.peer.bot&&!chat.blocked&&chat.peer.id!==self?.id&&item("gift",<Gift size={21}/>,"Подарить Premium",()=>{
+        onDone()
+        gift({id:chat.id,name:chat.peer!.name})
+      })}
       {chat.peer && item("profile", <RiUserLine className="size-5" />, t("vibex.chats.profile"), () => (onDone(), push({ kind: "person", id: chat.peer!.id })))}
       <AnimatePresence initial={false} mode="popLayout">
         {!deleting ? (
           <motion.div key="delete" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {item("delete", <RiDeleteBinLine className="size-5" />, t("vibex.chats.delete"), () => setDeleting(true), true)}
+            {item("delete", <Trash className="size-5" />, t("vibex.chats.delete"), () => setDeleting(true), true)}
           </motion.div>
         ) : (
           <motion.div key="choice" className="flex flex-col" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2, ease: EASE }} data-testid="chat-delete-choice">
-            {item("delete-me", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForMe"), () => remove("me"), true)}
-            {chat.canDeleteForAll && item("delete-all", <RiDeleteBinLine className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
+            {item("delete-me", <Trash className="size-5" />, t("vibex.chats.deleteForMe"), () => remove("me"), true)}
+            {chat.canDeleteForAll && item("delete-all", <Trash className="size-5" />, t("vibex.chats.deleteForAll"), () => remove("all"), true)}
           </motion.div>
         )}
       </AnimatePresence>
@@ -679,7 +687,7 @@ function ChatContextMenu({ menu, onClose, onPreview }: { menu: { chat: VibexChat
       <button type="button" className="fixed inset-0 z-[240] cursor-default" aria-label={t("common.close")} onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
       <motion.div
         className="fixed z-[241] rounded-[18px] border border-border bg-surface shadow-float"
-        style={{ left: Math.min(menu.x, window.innerWidth - w - 8), top: Math.min(menu.y, window.innerHeight - 320), width: w }}
+        style={{ left: Math.min(menu.x, window.innerWidth - w - 8), top: Math.max(8,Math.min(menu.y, window.innerHeight - 340)),maxHeight:"calc(100dvh - 16px)",overflow:"auto", width: w }}
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.14 }}

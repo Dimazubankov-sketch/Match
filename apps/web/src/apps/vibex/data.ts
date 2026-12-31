@@ -1,3 +1,4 @@
+import type {StoryTransform} from '@voidex/shared'
 import {avatarKey} from "@/brand/brand"
 import { useInfiniteQuery, useMutation, useQuery, type InfiniteData } from "@tanstack/react-query";
 import {
@@ -274,6 +275,7 @@ export function useSendMessage(chatId: string) {
         const [first, ...rest] = d.pages;
         return { ...d, pages: [{ ...first!, items: [msg, ...first!.items] }, ...rest] };
       });
+      void queryClient.invalidateQueries({queryKey:vk.messages(chatId)})
       void queryClient.invalidateQueries({ queryKey: vk.chats });
     },
   });
@@ -692,14 +694,17 @@ export function useStoryViewers(id: string | null) {
 }
 
 /** Publishes a story: the photo / video is uploaded (purpose "story"), then posted. */
-export async function publishStory(file:File,overlay:File|null,caption:string,progress:(n:number)=>void,labelText="",options:{ad?:boolean;link?:string;hours?:number}={}) {
-  const bytes=[0,0]
+export async function publishStory(file:File,overlay:File|null,caption:string,progress:(n:number)=>void,labelText="",options:{ad?:boolean;link?:string;hours?:number;base?:StoryTransform;clipMs?:number}={},layers:(StoryTransform&{file:File})[]=[]) {
+  const bytes=Array(layers.length+2).fill(0)
+  const total=file.size+(overlay?.size||0)+layers.reduce((n,l)=>n+l.file.size,0)
   const send=(f:File,index:number)=>uploadWithProgress(f,"story",{onProgress:p=>{
     bytes[index]=p*f.size
-    progress((bytes[0]+bytes[1])/(file.size+(overlay?.size||0)))
+    progress(bytes.reduce((a,b)=>a+b,0)/total)
   }})
   const [dto,layer]=await Promise.all([send(file,0),overlay?send(overlay,1):null])
-  const story = await api.post<VibexStoryDto>("/api/vibex/stories", { fileId: dto.id,overlayId:layer?.id,caption,labelText,studio:true,...options });
+  const extras=[]
+  for(const [i,{file,...data}] of layers.entries())extras.push({...data,fileId:(await send(file,i+2)).id})
+  const story = await api.post<VibexStoryDto>("/api/vibex/stories", {layers:extras,fileId: dto.id,overlayId:layer?.id,caption,labelText,studio:true,...options });
   void queryClient.invalidateQueries({ queryKey: vk.stories });
   return story;
 }

@@ -1,8 +1,9 @@
+import {Trash} from "./jelly"
 import {SendArrow} from "./send-arrow"
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { RiArrowLeftSLine, RiArrowUpSLine, RiCameraSwitchLine, RiDeleteBinLine, RiLock2Line, RiLockUnlockLine, RiMicLine, RiPauseFill, RiRecordCircleFill } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowUpSLine, RiCameraSwitchLine,  RiLock2Line, RiLockUnlockLine, RiMicLine, RiPauseFill, RiRecordCircleFill } from "@remixicon/react";
 import { cx } from "@/lib/cx";
 import { useFormFactor } from "@/lib/form-factor";
 import { useT } from "@/lib/i18n";
@@ -360,7 +361,7 @@ function RecordingBar({
     <div className={cx("vx-glass-strong absolute inset-0 z-10 flex items-center gap-2 rounded-[26px] py-1.5 pl-2 pr-14", !locked && "pointer-events-none")} data-testid="voice-recording" data-state={state} data-kind={kind}>
       {locked && (
         <button type="button" onClick={onCancel} aria-label={t("vibex.voice.cancel")} className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full text-danger hover:bg-danger-soft" data-testid="voice-cancel">
-          <RiDeleteBinLine className="size-5" />
+          <Trash className="size-5" />
         </button>
       )}
       <span className="ml-1 size-2.5 shrink-0 animate-pulse rounded-full bg-danger" aria-hidden />

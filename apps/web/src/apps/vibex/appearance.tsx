@@ -1,3 +1,4 @@
+import {IconChoice} from "./icon-choice"
 import {useState,useEffect} from 'react'
 import {api} from '@/lib/api'
 import {queryClient} from '@/lib/query'
@@ -96,5 +97,5 @@ export function AppearanceSettings(){
  </section>
  <section className="overflow-hidden rounded-3xl bg-surface divide-y divide-border">
  {['light','dark','system'].map((m,i)=><button key={m} className="flex items-center justify-between w-full px-5 py-4" aria-pressed={mode===m} onClick={()=>change('mode',m)}>{w[i+3]}{mode===m&&<span className="text-primary">✓</span>}</button>)}
- </section></>
+ </section><IconChoice/></>
 }

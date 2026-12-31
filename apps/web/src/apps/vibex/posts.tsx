@@ -1,3 +1,4 @@
+import {Trash} from "./jelly"
 import {RiArticleLine} from "@remixicon/react"
 import {ArticleCard,ArticleLibrary} from "./articles"
 import type {ArticleDraft} from "@voidex/shared"
@@ -17,7 +18,7 @@ import {
   RiBookmarkLine,
   RiChat1Line,
   RiCloseLine,
-  RiDeleteBinLine,
+
   RiEyeOffLine,
   RiFlagLine,
   RiHeart3Fill,
@@ -59,11 +60,14 @@ import { useVibex } from "./store";
 // ------------------------------------------------------------------ pieces
 
 /** Voyzen header line: avatar, name, then email · time (· edited). */
-function PersonLine({ person, at, edited, note, size = 44 }: { person: VibexPersonDto; at: string; edited?: boolean; note?: string; size?: number }) {
+function PersonLine({ source, person, at, edited, note, size = 44 }: { source?:string;person: VibexPersonDto; at: string; edited?: boolean; note?: string; size?: number }) {
   const t = useT();
   const lang = useLanguage();
   const push = useVibex((s) => s.push);
-  const open = () => push({ kind: "person", id: person.id });
+  const open = () => {
+    if(source)void api.post("/api/vibex/posts/"+source+"/click").catch(()=>{})
+    push({ kind: "person", id: person.id })
+  }
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
       <button type="button" onClick={open} className="shrink-0 rounded-full" aria-label={person.name} data-testid="post-author">
@@ -255,7 +259,7 @@ export function PostMenu({ post, wrapper }: { post: VibexPostDto; wrapper?: Vibe
     items.push({ id: "unrepost", label: t("vibex.post.undoRepost"), icon: <RiRepeat2Line className="size-5" />, onSelect: () => repost.mutate({ id: post.id, on: false }) });
   } else if (post.mine) {
     items.push({ id: "edit-post", label: t("vibex.post.edit"), icon: <RiPencilLine className="size-5" />, onSelect: () => setEditing(true) });
-    items.push({ id: "delete-post", label: t("vibex.post.delete"), icon: <RiDeleteBinLine className="size-5" />, danger: true, onSelect: () => setConfirm(true) });
+    items.push({ id: "delete-post", label: t("vibex.post.delete"), icon: <Trash className="size-5" />, danger: true, onSelect: () => setConfirm(true) });
   }
   if (!post.mine) {
     items.push({
@@ -441,7 +445,7 @@ export function PostCard({ post }: { post: VibexPostDto }) {
   return (
     <article ref={seen} className={shell} data-testid="post-card" data-kind="post" data-post-id={post.id}>
       <div className="flex items-start gap-2 p-4 pb-3">
-        <PersonLine person={post.author} at={post.createdAt} edited={!!post.editedAt} />
+        <PersonLine source={post.paid&&!post.mine?post.id:undefined} person={post.author} at={post.createdAt} edited={!!post.editedAt} />
         <PostMenu post={post} />
       </div>
       <PostText post={post} /><FoldText fold={post.fold}/>

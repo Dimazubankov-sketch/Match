@@ -1,4 +1,8 @@
 import {ReceivePoint} from "./maps"
+import {InterestHost,MatchList} from "./matches"
+import {GiftHost} from "./subscriptions"
+import {ApplyIcon} from "./icon-choice"
+import {MyBots} from "./bots"
 import {toast} from "@/ui/overlays"
 import {vk} from "./data"
 import {Approval} from "./match-bot"
@@ -47,7 +51,7 @@ import { VibexAuthScreen } from "./auth-screen";
 import { PROFILES_KEY, useVibexProfiles, useVibexSession, vibexAuth } from "./vibex-session";
 import {CreatorStudio} from './creator-studio'
 import {PremiumPage} from './premium'
-import { personByHandle, useActivityCount, useChats, useFeed, useFollow, useSuggested, useUpdateSettings, useVibexMe } from "./data";
+import {openDirect, personByHandle, useActivityCount, useChats, useFeed, useFollow, useSuggested, useUpdateSettings, useVibexMe } from "./data";
 import { VibexHeader, VibexSearchButton, VibexTitle } from "./header";
 import { VibexTabBar } from "./tabbar";
 import { PublicationViewerHost } from "./publications";
@@ -140,7 +144,7 @@ function VibexShell() {
     const { chatId, postId, userId, comments } = win.params;
     const s = store.getState();
     if (location.pathname.startsWith("/u/")) {
-      void personByHandle(decodeURIComponent(location.pathname.slice(3))).then(person=>s.push({kind:"person",id:person.id})).catch(()=>{})
+      void personByHandle(decodeURIComponent(location.pathname.slice(3))).then(async person=>person.bot?s.openChat((await openDirect(person.id)).id):s.push({kind:"person",id:person.id})).catch(()=>{})
     } else if (typeof chatId === "string") s.openChat(chatId);
     else if (typeof postId === "string") {
       s.push({ kind: "post", id: postId });
@@ -156,7 +160,7 @@ function VibexShell() {
       <PublicationViewerHost />
       <CommentsScreen />
       <Approval/>
-      <PostComposer /><CreatorStudio/><PremiumPage/>
+      <ApplyIcon/><InterestHost/><GiftHost/><MyBots/><PostComposer /><CreatorStudio/><PremiumPage/>
       <ShareSheet />
     </div>
   );
@@ -267,6 +271,7 @@ function Feed({ switcher = true }: { switcher?: boolean }) {
       {(loading||pull>0)&&<div className="absolute inset-x-0 top-0 grid place-items-center overflow-hidden text-sm text-primary" style={{height:loading?48:pull}}><svg aria-label="Обновление ленты" viewBox="0 0 28 28" width="25" height="25" className={loading?"animate-spin":""} style={{transform:loading?undefined:"rotate("+pull*5+"deg)",opacity:loading?1:Math.min(1,pull/52)}}>{Array.from({length:10},(_,i)=><path key={i} d="M14 3V8" stroke="#84858e" strokeWidth="3" strokeLinecap="round" transform={"rotate("+i*36+" 14 14)"} opacity={.16+.09*i}/>)}</svg></div>}
       {switcher && <FeedModeSwitch className="mx-auto w-full max-w-[320px]" />}
       <ComposerPrompt />
+      {mode==="recommended"&&<MatchList feed/>}
       <PostList key={mode} query={feed} empty={mode === "following" ? <FollowingEmpty /> : <FeedEmpty />} />
     </div>
   );

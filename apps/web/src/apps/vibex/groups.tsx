@@ -1,3 +1,4 @@
+import {Trash} from "./jelly"
 import {useQuery as useContactQuery} from "@tanstack/react-query"
 import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -272,7 +273,7 @@ import {MemberMenu,MemberRow,type Target} from "./member-menu"
 import {useEffect} from "react"
 import {useClearChat,useDeleteChat} from "./data"
 import {useVibexSelf} from "./vibex-session"
-import {RiEraserLine,RiDeleteBin6Line,RiNotification3Fill,RiNotificationOffFill,RiNotification3Line,RiNotificationOffLine,RiSearchLine,RiMoreFill,RiUserAddLine,RiLink,RiShieldStarLine,RiForbidLine,RiPaintBrushLine,RiArrowLeftSLine,RiArrowRightSLine} from "@remixicon/react"
+import {RiEraserLine,RiNotification3Fill,RiNotificationOffFill,RiNotification3Line,RiNotificationOffLine,RiSearchLine,RiMoreFill,RiUserAddLine,RiLink,RiShieldStarLine,RiForbidLine,RiPaintBrushLine,RiArrowLeftSLine,RiArrowRightSLine} from "@remixicon/react"
 
 export function countMembers(n:number){
  const unit=n%100>=11&&n%100<=14?"участников":n%10===1?"участник":n%10>=2&&n%10<=4?"участника":"участников"
@@ -441,11 +442,11 @@ function GroupPanel({chat,onClose,onSearch}:Props){
  <button onClick={onSearch}><RiSearchLine/>Поиск</button>
  {can("invite")&&<button onClick={()=>{popup(null);links()}}><RiLink/>Пригласительная ссылка</button>}
  <button onClick={()=>popup("clear")}><RiEraserLine/>Очистить историю</button>
- <button className="text-danger" onClick={()=>popup("delete")}><RiDeleteBin6Line/>Удалить чат</button>
+ <button className="text-danger" onClick={()=>popup("delete")}><Trash/>Удалить чат</button>
  <button className="text-danger" onClick={()=>{if(confirm(owner?"Выйти из беседы? Права владельца перейдут следующему участнику.":"Выйти из беседы?"))void update("leave")}}><RiLogoutBoxRLine/>Покинуть беседу</button>
  </>:<>
- <button onClick={()=>erase("me")}>{menu==="clear"?<RiEraserLine/>:<RiDeleteBin6Line/>}{menu==="clear"?"Очистить":"Удалить"} у себя</button>
- {owner&&<button className="text-danger" onClick={()=>erase("all")}>{menu==="clear"?<RiEraserLine/>:<RiDeleteBin6Line/>}{menu==="clear"?"Очистить":"Удалить"} у всех</button>}
+ <button onClick={()=>erase("me")}>{menu==="clear"?<RiEraserLine/>:<Trash/>}{menu==="clear"?"Очистить":"Удалить"} у себя</button>
+ {owner&&<button className="text-danger" onClick={()=>erase("all")}>{menu==="clear"?<RiEraserLine/>:<Trash/>}{menu==="clear"?"Очистить":"Удалить"} у всех</button>}
  </>}
  </motion.div></>}
  </nav>

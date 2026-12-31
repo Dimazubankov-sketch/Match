@@ -1,4 +1,6 @@
+import {Gift,Trash} from "./jelly"
 import {LocationPicker,LocationCard,useBroadcast} from "./maps"
+import {useQuickHeart,Badges} from "./reactions"
 import {VibexAvatar as ForwardAvatar} from "@/brand/brand"
 import {createContext as makeJump,useContext as useJump} from "react"
 import {Poll,ChatPoll} from "./poll"
@@ -18,7 +20,7 @@ import {
   RiCheckDoubleLine,
   RiCheckLine,
   RiCloseLine,
-  RiDeleteBinLine,
+
   RiMapPin2Line,
   RiFileLine,
   RiImageLine,
@@ -440,7 +442,7 @@ export function ChatList({ actions, order, edit, category="all" }: { category?:s
   const chats = useChats();
   const go = useVibex((s) => s.go);
   const setPins = useSetPins();
-  const list = (chats.data ?? []).filter(c=>category==="all"||c.kind===category);
+  const list = (chats.data ?? []).filter(c=>category==="all"||(c.peer?.bot?"bot":c.kind)===category);
   const serverPinned = useMemo(() => list.filter((c) => c.pinnedPosition !== null).sort((a, b) => a.pinnedPosition! - b.pinnedPosition!).map((c) => c.id), [list]);
   const [localOrder, setLocalOrder] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -625,6 +627,7 @@ function Bubble({
   const [viewer, setViewer] = useState<number | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
+  const quick=useQuickHeart(msg,setViewer)
   const images = msg.files.filter((f) => f.kind === "image" || (msg.kind === "text" && f.kind === "video"));
   const files = msg.files.filter((f) => (f.kind === "file" || f.kind === "audio") && msg.kind === "text");
   const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" }).format(new Date(msg.createdAt));
@@ -670,7 +673,7 @@ function Bubble({
       className="flex size-8 shrink-0 items-center justify-center self-center rounded-full text-text-tertiary opacity-0 transition hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
       data-testid="message-delete"
     >
-      <RiDeleteBinLine className="size-4" />
+      <Trash className="size-4" />
     </button>
   );
   const forwarded = msg.forwardedFrom && (
@@ -698,7 +701,7 @@ function Bubble({
       </div>
     ) : mediaOnly ? (
       <div ref={bubble} className="relative w-[min(86%,420px)]" data-testid="message-media">
-        <MediaMosaic items={images.map((f) => ({ key: f.id, kind: f.kind === "video" ? "video" : "image", file: f }))} onOpen={setViewer} fill />
+        <MediaMosaic items={images.map((f) => ({ key: f.id, kind: f.kind === "video" ? "video" : "image", file: f }))} onOpen={quick.view} fill />
         <span className="pointer-events-none absolute bottom-1.5 right-1.5 flex items-center rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-sm" data-testid="message-media-meta">
           {meta}
         </span>
@@ -721,6 +724,8 @@ function Bubble({
             {author||nameOf(msg.senderId)}
           </span>
         )}
+        {msg.gift&&<div className="flex flex-col items-center gap-1 px-5 pt-4"><Gift size={52}/><b>Match Premium</b><small>До {new Date(msg.gift.until).toLocaleDateString('ru-RU')}</small></div>}
+        {msg.automated&&<small className="px-3 pt-1 font-medium opacity-75">Автоответ</small>}
         {forwarded}
         {(msg.story || msg.replyTo) && (
           <div className={cx("flex flex-col gap-1.5", images.length > 0 && "px-1 pt-1")}>
@@ -731,7 +736,7 @@ function Bubble({
         {msg.kind === "voice" && msg.files[0] && <VoiceBubble file={msg.files[0]} durationMs={msg.durationMs} mine={mine} playback={{ chatId: msg.conversationId, messageId: msg.id, senderName: nameOf(msg.senderId) }} />}
         {images.length > 0 && (
           // Step 2.11: a Telegram-like mosaic (one outer radius, thin gaps, no empty cells).
-          <MediaMosaic items={images.map((f) => ({ key: f.id, kind: f.kind === "video" ? "video" : "image", file: f }))} onOpen={setViewer} fill flat />
+          <MediaMosaic items={images.map((f) => ({ key: f.id, kind: f.kind === "video" ? "video" : "image", file: f }))} onOpen={quick.view} fill flat />
         )}
         {files.map((f) => (
           <div key={f.id} className={images.length > 0 ? "px-1" : undefined}>
@@ -782,7 +787,14 @@ function Bubble({
       }}
       // Multi-select: a tap anywhere on the row selects it (nothing inside reacts).
       onClickCapture={(e) => {
-        if (!selecting) return;
+        if (!selecting) {
+          const target=e.target as Element
+          if(!lifted&&bubble.current?.contains(target)&&!target.closest('[data-testid=preview-messages]')&&
+             (target.closest('[data-testid=mosaic-tile]')||!target.closest('a,input,label,video,audio,button,[role=button],[data-gesture-owner]'))) {
+            if(quick.tap(e)){e.preventDefault();e.stopPropagation()}
+          }
+          return
+        }
         e.preventDefault();
         e.stopPropagation();
         actions.onToggle(msg);
@@ -810,7 +822,8 @@ function Bubble({
         {deleteButton}
         {mine && replyButton}
         {body}
-        {!!(msg as any).reactions?.length&&<span className="reaction-badge">{[...new Set<string>((msg as any).reactions)].join("")} {(msg as any).reactions.length}</span>}
+        {!!quick.burst&&<span key={quick.burst} className="heart-burst" aria-hidden>❤️</span>}
+        {!!msg.reactions?.length&&<Badges msg={msg}/>}
         {!mine && replyButton}
       </motion.div>
       <SwipeReplyIcon progress={swipe.icon} />

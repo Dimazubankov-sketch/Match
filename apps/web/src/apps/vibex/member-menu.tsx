@@ -1,6 +1,7 @@
+import {Trash} from "./jelly"
 import {useEffect,useLayoutEffect,useRef,useState} from "react"
 import {motion} from "motion/react"
-import {RiChat1Line,RiPriceTag3Line,RiShieldStarLine,RiDeleteBin6Line,RiCloseLine,RiCheckLine,RiUserLine} from "@remixicon/react"
+import {RiChat1Line,RiPriceTag3Line,RiShieldStarLine,RiCloseLine,RiCheckLine,RiUserLine} from "@remixicon/react"
 import type {VibexChatDto,VibexPersonDto} from "@voidex/shared"
 import {VibexAvatar as Avatar} from "@/brand/brand"
 import {openDirect} from "./data"
@@ -84,7 +85,7 @@ export function MemberMenu({target,p,group:g,me,close,exit,profile,save}:Props){
   {can("promote")&&manage&&<button onClick={()=>set("rights")}><RiShieldStarLine/>{staff?"Изменить права":"Повысить"}</button>}
   {can("ban")&&manage&&!staff&&<button disabled={busy} onClick={()=>limited?commit("restrict",{value:false}):set("restrict")}>
    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 12V6a1.6 1.6 0 0 1 3.2 0v5-7a1.6 1.6 0 0 1 3.2 0v7-8a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v9l1.9-3c1-1.4 3-.3 2.4 1.2L19 19c-3 5-11 4-13-1z"/></svg>{limited?"Снять ограничение":"Ограничить"}</button>}
-  {can("ban")&&manage&&<button disabled={busy} className="text-danger" onClick={()=>set("remove")}><RiDeleteBin6Line/>Исключить</button>}
+  {can("ban")&&manage&&<button disabled={busy} className="text-danger" onClick={()=>set("remove")}><Trash/>Исключить</button>}
   {error&&<p role="alert">{error}</p>}
  </motion.div>:<motion.div initial={{y:80,opacity:.6}} animate={{y:0,opacity:1}} transition={{type:"spring",stiffness:380,damping:34}}>
   <div className="member-title"><button onClick={back} aria-label="Закрыть"><RiCloseLine/></button>{mode==="rights"?staff?"Права администратора":"Добавить администратора":mode==="tag"?"Тег участника":mode==="remove"?"Исключить участника":"Ограничить участника"}</div>

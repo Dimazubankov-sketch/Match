@@ -39,11 +39,11 @@ async function passwordHash(password,salt=uid()){
  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},key,256)
  return {salt,hash:btoa(String.fromCharCode(...new Uint8Array(bits)))}
 }
-async function api(s,path,method,h,q,b,browser){
+async function api(s,path,method,h,q,b,browser,answers,vault){
  const [area,id,op,more]=path.split('/'),get=method==='GET',del=method==='DELETE',add=method==='POST'
  const find=id=>s.users.find(u=>u.id===id)||fail()
  const matches=t=>t.toLowerCase().includes((q.q||'').toLowerCase().replace(/^@/,''))
- const person=({id,firstName,lastName,handle,address,avatarVersion,subscription})=>({premium:premium({subscription}),id,firstName,lastName,name:(firstName+' '+lastName).trim(),handle,address,avatarVersion})
+ const person=({id,firstName,lastName,handle,address,avatarVersion,subscription,botOwner})=>({...(botOwner?{bot:true}:{}),premium:premium({subscription}),id,firstName,lastName,name:(firstName+' '+lastName).trim(),handle,address,avatarVersion})
  const sessions=()=>s.sessions.filter(x=>x.browser===browser&&Date.parse(x.expiresAt)>Date.now()).map(({sessionId,profileId,expiresAt})=>({...person(find(profileId)),sessionId,profileId,expiresAt,own:false}))
  const device=()=>{
   const ua=h.get('user-agent')||''
@@ -130,6 +130,7 @@ async function api(s,path,method,h,q,b,browser){
  const [first,...last]=String(b.name||'').trim().slice(0,64).split(/\s+/)
  if(!first||String(b.name).includes('@'))fail(400)
  const u=user(first,validate(b.handle))
+ u.chooseInterests=true
  u.joinedAt=now()
  u.lastName=last.join(' ')
  await bind(u)
@@ -140,6 +141,13 @@ async function api(s,path,method,h,q,b,browser){
  const pro=premium(u),maxText=pro?6000:3000
  const checkBatch=files=>{if(files.reduce((n,f)=>n+f.size,0)>maxBytes(u))fail(413)}
  const shielded=c=>c.members.some(i=>c.shields?.[i]&&premium(find(i)))
+ function extendMonth(start,months){
+  const date=new Date(start),day=date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth()+months)
+  date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()))
+  return date.getTime()
+ }
  if(area==='premium'&&add){
   if(!['month','year','cancel'].includes(b.plan))fail(400)
   if(b.plan==='cancel'){
@@ -151,11 +159,8 @@ async function api(s,path,method,h,q,b,browser){
     if(c.pins[me]>=5)delete c.pins[me]
    }
   }else{
-   const date=new Date(Date.now()),day=date.getUTCDate()
-   date.setUTCDate(1)
-   date.setUTCMonth(date.getUTCMonth()+(b.plan==='year'?12:1))
-   date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()))
-   u.subscription={plan:b.plan,until:date.getTime()}
+   u.subscription={plan:b.plan,until:extendMonth(Math.max(Date.now(),u.subscription?.until||0),b.plan==='year'?12:1)}
+
   }
   return ok
  }
@@ -225,7 +230,7 @@ async function api(s,path,method,h,q,b,browser){
  if(area==='contacts'&&get){
   const known=new Set(u.contacts||[])
   for(const c of s.chats)if(c.kind==='direct'&&c.members.includes(me))for(const id of c.members)known.add(id)
-  return s.users.filter(x=>x.id!==me&&known.has(x.id)&&can(x,'messages')).map(person)
+  return s.users.filter(x=>!x.botOwner&&x.id!==me&&known.has(x.id)&&can(x,'messages')).map(person)
  }
  // Maps receives only the active profile and business cards visible to this account.
  if(path==='maps/account'&&get){
@@ -242,10 +247,69 @@ async function api(s,path,method,h,q,b,browser){
   const x=find(i)
   return {...person(x),presence:!can(x,'presence')?{state:'hidden'}:(online.has(i)||premium(x)&&x.settings.privacy.alwaysOnline)?{state:'online'}:{state:'offline',lastSeenAt:null}}
  }
- const profile=x=>({person:participant(x.id),me:x.id===me,business:premium(x)&&can(x,'profile')?x.business:null,bio:shortBio(x.bio,premium(x)),city:x.city,website:x.website,coverVersion:x.coverVersion,posts:s.posts.filter(p=>p.owner===x.id).length,followers:s.users.filter(a=>a.following.includes(x.id)).length,following:x.following.length,followed:u.following.includes(x.id),followsMe:x.following.includes(me),visible:can(x,'profile'),canMessage:can(x,'messages')})
+ // A subscription to an author and following a profile are independent.
+ const subscribed=x=>(x.memberships?.[me]||0)>Date.now()
+ const locked=x=>x.id!==me&&!!x.price&&!subscribed(x)
+ function access(x){
+  if(!can(x,'profile'))return {}
+  const own=x.id===me
+  return {price:x.price||0,locked:locked(x),until:subscribed(x)?x.memberships[me]:null,
+   ...(own?{members:Object.values(x.memberships||{}).filter(end=>end>Date.now()).length,
+    earnings:x.earnings||0,commission:x.commission||0}:{})}
+ }
+ const profile=x=>({...access(x),person:participant(x.id),me:x.id===me,business:premium(x)&&can(x,'profile')?x.business:null,bio:shortBio(x.bio,premium(x)),city:x.city,website:x.website,coverVersion:x.coverVersion,posts:s.posts.filter(p=>p.owner===x.id).length,followers:s.users.filter(a=>a.following.includes(x.id)).length,following:x.following.length,followed:u.following.includes(x.id),followsMe:x.following.includes(me),visible:can(x,'profile'),canMessage:can(x,'messages')})
  const notify=(owner,type,p,extra={},actor=u)=>{if(owner!==actor.id)s.activity.unshift({id:uid(),owner,type,actor:person(actor),createdAt:now(),read:false,following:find(owner).following.includes(actor.id),postId:p?.id||null,postText:p?.text||'',postMedia:null,chatId:null,chatTitle:null,storyId:null,commentId:null,...extra})}
  const blocked=x=>x.settings.privacy.blocked.includes(me)||u.settings.privacy.blocked.includes(x.id)
- const readOnly=c=>c.kind==='direct'&&c.members.some(i=>i!==me&&blocked(find(i)))
+ const bots=()=>s.bots||[]
+ const publicBot=x=>bots().find(t=>t.id===x.id&&t.kind==='public'&&t.enabled)
+ const botList=()=>s.users.filter(x=>x.botOwner&&publicBot(x)&&!blocked(x)&&matches(x.firstName+' '+x.address)).slice(0,40).map(x=>({...person(x),description:x.bio}))
+ if(area==='bots'){
+  const safe=({secret,owner,calls,minute,...bot})=>({...bot,connected:!!secret})
+  const owned=bots().filter(x=>x.owner===me)
+  if(get)return id==='search'?botList():owned.map(safe)
+  const old=id?owned.find(x=>x.id===id)||fail(404):null
+  if(del&&old){
+   vault.remove=old.secret
+   s.bots=bots().filter(x=>x!==old)
+   if(old.kind==='public'){
+    const x=find(old.id)
+    x.handle='removed-'+x.id;x.address='';x.firstName='Удалённый бот';x.bio=''
+   }
+   return ok
+  }
+  if(!add||!['public','assistant'].includes(b.kind)||old&&b.kind!==old.kind||!old&&owned.length>=20)fail(400)
+  const field=(v,n,required=false)=>{
+   if(typeof v!=='string'||v.length>n||required&&!v.trim())fail(400)
+   return v.trim()
+  }
+  const bot={owner:me,id:old?.id||uid(),kind:b.kind,enabled:b.enabled===true,name:field(b.name,48,true),description:field(b.description,200),fallback:field(b.fallback,1500,true)}
+  if(!Array.isArray(b.rules)||b.rules.length>30)fail(400)
+  bot.rules=b.rules.map(r=>({trigger:field(r.trigger,100,true),reply:field(r.reply,1500,true)}))
+  if(b.ai===true){
+   bot.ai=true
+   bot.secret=b.apiKey?'bot-key-'+uid():old?.secret
+   if(!bot.secret)fail(400)
+   if(b.apiKey)vault.write={id:bot.secret,value:field(b.apiKey,512,true)}
+   bot.minute=old?.minute;bot.calls=old?.calls
+   bot.model=field(b.model,120,true)
+   bot.prompt=field(b.prompt,2000,true)
+   if(!/^[\w./:-]+$/.test(bot.model))fail(400)
+  }
+  if(bot.kind==='public'){
+   bot.handle=validate(b.handle,bot.id)
+   if(key(bot.handle)==='match')fail(409)
+   const x=old?find(old.id):user(bot.name,bot.handle)
+   Object.assign(x,{id:bot.id,botOwner:me,firstName:bot.name,handle:bot.handle,address:'@'+bot.handle,bio:bot.description})
+   if(!old)s.users.push(x)
+  }else if(bot.enabled){
+   for(const x of owned)if(x.kind==='assistant')x.enabled=false
+  }
+  if(old?.secret!==bot.secret)vault.remove=old?.secret
+  if(old)s.bots=s.bots.filter(x=>x!==old)
+  ;(s.bots??=[]).unshift(bot)
+  return safe(bot)
+ }
+ const readOnly=c=>c.kind==='direct'&&c.members.some(i=>find(i).botOwner&&!publicBot(find(i)))||c.kind==='direct'&&c.members.some(i=>i!==me&&blocked(find(i)))
  function mentions(text,{chat,post,story}){
   const actor=post?find(post.owner):u
   const names=new Set(Array.from(String(text).matchAll(/(?:^|[^\p{L}\p{N}_@])@([\p{L}\p{N}_.+!-]+)/gu),m=>key(m[1])))
@@ -320,13 +384,22 @@ async function api(s,path,method,h,q,b,browser){
   today[key]=(today[key]||0)+1
   for(const date in rows)if(Date.parse(date)<Date.now()-731*day)delete rows[date]
  }
- const topics=['Дизайн','Технологии','Музыка','Кино','Игры','Спорт','Мода','Путешествия','Еда','Бизнес','Образование','Авто']
+ const topics=['Дизайн','Технологии','Музыка','Кино','Игры','Спорт','Мода','Путешествия','Еда','Бизнес','Образование','Авто','Новости','Мемы','Наука','Фотография','Здоровье','Футбол','Животные','Искусство','Книги','ИИ','Стартапы','Разработка','Монтаж','Видео','UI/UX','Финансы']
+ const goals=['Общение','Ищу команду','Собираю команду','Совместный проект','Ищу работу','Ищу специалиста']
+ const pairs=[0,2,1,3,5,4]
  if(area==='interests'){
   if(add){
    if(!Array.isArray(b.topics)||b.topics.length>topics.length||b.topics.some(t=>!topics.includes(t)))fail(400)
-   u.interests=[...new Set(b.topics)]
+   const selected=[...new Set(b.topics)]
+   if((b.complete||u.chooseInterests===false)&&selected.length<3)fail(400)
+   if(b.goal!==undefined&&b.goal!==''&&!goals.includes(b.goal))fail(400)
+   if(b.enabled!==undefined&&typeof b.enabled!=='boolean')fail(400)
+   u.interests=selected
+   if(b.complete){u.chooseInterests=false;u.matchEnabled??=true}
+   if(b.goal!==undefined)u.goal=b.goal
+   if(b.enabled!==undefined)u.matchEnabled=b.enabled
   }
-  return {topics,chosen:u.interests||[]}
+  return {topics,chosen:u.interests||[],enabled:u.matchEnabled!==false,goals,goal:u.goal||''}
  }
  const template=u.promotion||{price:100,hours:24,topic:''}
  function launch(item,kind){
@@ -360,6 +433,18 @@ async function api(s,path,method,h,q,b,browser){
   c.views++
   return true
  }
+ // A visit credits subsequent actions on this author's content for 24 hours.
+ function campaign(owner){
+  const ref=u.referrals?.[owner]
+  if(ref?.until>Date.now())return find(owner).campaigns?.find(c=>c.id===ref.id)
+ }
+ function attribution(c,label,content){
+  const likes=Object.entries(c.likesByPost||{}).map(([id,people])=>{
+   const item=content.find(p=>p.id===id)
+   return {id,title:item?label(item):'Удалено',count:people.length}
+  }).filter(l=>l.count)
+  return {clicks:c.clicks||0,visitors:c.visitors?.length||0,subscribers:c.subscribers?.length||0,likes}
+ }
  if(area==='studio'){
   if(!pro)fail(403)
   const campaigns=u.campaigns||[]
@@ -385,9 +470,9 @@ async function api(s,path,method,h,q,b,browser){
   const label=x=>(x.text||x.fold?.title||x.article?.title||x.caption||(x.expiresAt?'История':'Публикация')).slice(0,90)
   return {...result,today:dateKey(),metrics:u.metrics||{},followers:s.users.filter(x=>x.following.includes(me)).length,
    content:content.filter(x=>x.createdAt<=now()).map(x=>({id:x.id,title:label(x),views:x.views.length,created:x.createdAt,story:!!x.expiresAt})),
-   campaigns:campaigns.map(({receipts,...c})=>{
+   campaigns:campaigns.map(({receipts,likesByPost,visitors,subscribers,...c})=>{
     const item=content.find(x=>x.id===c.id)
-    return {...c,title:item?label(item):'Удалено',status:item?status(u,c):'ended'}
+    return {...c,stats:attribution({likesByPost,visitors,subscribers,clicks:c.clicks},label,content),title:item?label(item):'Удалено',status:item?status(u,c):'ended'}
    })}
  }
  function validateFold(text,fold){
@@ -395,11 +480,43 @@ async function api(s,path,method,h,q,b,browser){
   if(typeof text!=='string'||text.length+(fold?fold.title.length+fold.body.length:0)>maxText)fail(413)
   return fold?{title:fold.title,body:fold.body}:null
  }
- const posts=s.posts.filter(p=>!p.hidden.includes(me)&&can(find(p.owner),'posts')&&(!p.paid||p.owner===me||eligible(p)))
+ if(area==='membership'&&add){
+  // The demo settles in integer kopecks in the same conditional write as access.
+  if(!id){
+   if(b.price!==0&&!pro)fail(403)
+   if(!Number.isSafeInteger(b.price)||b.price<0||b.price>1000000||b.price%100)fail(400)
+   u.price=b.price
+   return access(u)
+  }
+  const owner=find(id)
+  if(owner===u||owner.botOwner||!can(owner,'profile')||!premium(owner)||!owner.price)fail(403)
+  if(b.price!==owner.price||subscribed(owner))fail(409)
+  if(!['everyone','followers'].includes(owner.settings.privacy.posts))fail(403)
+  const until=extendMonth(Date.now(),1)
+  const fee=owner.price/10
+  owner.memberships??={}
+  owner.memberships[me]=until
+  owner.earnings=(owner.earnings||0)+owner.price-fee
+  owner.commission=(owner.commission||0)+fee
+  ;(owner.sales??=[]).push({buyer:me,at:now(),until,price:owner.price,fee})
+  if(!u.following.includes(id)){
+   u.following.push(id)
+   ;(u.followedAt??={})[id]=Date.now()
+   notify(id,'follow')
+  }
+  return access(owner)
+ }
+ function readable(x){
+  return can(x,'posts')||(!blocked(x)&&x.settings.privacy.posts==='followers'&&subscribed(x))
+ }
+ const posts=s.posts.filter(p=>{
+  const owner=find(p.owner)
+  return !p.hidden.includes(me)&&readable(owner)&&(p.paid?(p.owner===me||eligible(p)):!locked(owner))
+ })
  const dto=p=>({fold:p.fold,article:p.article,ai:!!p.ai,paid:!!p.paid,poll:results(p.poll),id:p.id,author:person(find(p.owner)),kind:'post',mine:p.owner===me,text:p.text,media:p.media,createdAt:p.createdAt,editedAt:p.editedAt,likes:p.likes.length,liked:p.likes.includes(me),bookmarked:p.bookmarks.includes(me),reposted:p.reposts.includes(me),reposts:p.reposts.length,comments:p.comments.length,views:p.views.length,shares:p.shares})
- const list=s.users.filter(x=>x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
+ const list=s.users.filter(x=>!x.botOwner&&x.id!==me&&can(x,'profile')&&matches(person(x).name+' '+x.address))
  const files=ids=>(ids||[]).map(i=>s.files[i]).filter(Boolean)
- if(area==='me'||area==='activate')return {subscription:pro?u.subscription:null,person:person(u),joinedAt:u.joinedAt,city:u.city,phone:u.phone,birthday:u.birthday,changeAfter:u.changeAfter,activated:true,settings:u.settings}
+ if(area==='me'||area==='activate')return {chooseInterests:!!u.chooseInterests,subscription:pro?u.subscription:null,person:person(u),joinedAt:u.joinedAt,city:u.city,phone:u.phone,birthday:u.birthday,changeAfter:u.changeAfter,activated:true,settings:u.settings}
  if(area==='settings'){
   if(b.privacy?.alwaysOnline&&!pro)fail(403)
   if(!get)for(const k of Object.keys(defaults))Object.assign(u.settings[k],b[k])
@@ -440,11 +557,106 @@ async function api(s,path,method,h,q,b,browser){
  }
  return profile(u)
  }
+  const categories=[/дизайн|интерфейс|figma|design/,/техноло|кодинг|программи|разработ|javascript|python|нейросет|гаджет/,/музык|гитар|концерт|песн|music/,/кино|фильм|сериал/,/гейм|игр[аы]|game/,/спорт|футбол|хокке|фитнес/,/мода|одежд|стиль/,/путешест|туризм|поездк/,/кухн|рецепт|ресторан|еда/,/бизнес|маркетинг|стартап/,/обучени|образован|учеб/,/автомоб|машин|#авто/,/новости|новостн/,/мемы|юмор/,/наук|научн/,/фото|съёмк/,/здоров|фитнес/,/футбол/,/питом|животн|собак|кошк/,/искусств|живопис/,/книг|литератур/,/нейро|искусственный интеллект|(?:^|\s)ии(?:\s|$)/,/стартап/,/разработ|программи|react|python/,/монтаж/,/видео|ролик/,/ui\/ux|интерфейс/,/финанс|инвестиц/]
+  function signals(text){
+   text=text.toLowerCase()
+   const keys=new Set(text.match(/#[\p{L}\d_]+/gu)||[])
+   categories.forEach((re,i)=>{if(re.test(text))keys.add(topics[i])})
+   return keys
+  }
+ function relevant(text){
+  const found=signals(text)
+  return (u.interests||[]).filter(t=>found.has(t))
+ }
+ function recommend(target,includeFollowed=false){
+  // Only visible publications and the viewer's own interactions enter the ranking.
+  const byAuthor=new Map(), interests=new Map()
+  const boost=(map,k,n)=>map.set(k,(map.get(k)||0)+n)
+  for(const x of [u,...list]){
+   const map=new Map()
+   for(const k of signals(x.bio||''))boost(map,k,3)
+   byAuthor.set(x.id,map)
+  }
+  for(const topic of u.interests||[])boost(interests,topic,4)
+  for(const p of posts){
+   const map=byAuthor.get(p.owner)
+   if(!map||p.paid)continue
+   const tags=signals([p.text,p.fold?.title,p.article?.title].join(' '))
+   const format=p.article?'article':p.poll?'poll':p.media[0]?.kind||'text'
+   tags.add(':'+format)
+   const weight=(p.likes.includes(me)?3:0)+(p.bookmarks.includes(me)?4:0)+(p.reposts.includes(me)?4:0)+(u.following.includes(p.owner)?1:0)+(p.owner===me?2:0)
+   for(const k of tags){
+    boost(map,k,1)
+    if(weight)boost(interests,k,weight)
+   }
+  }
+  for(const k of byAuthor.get(me).keys())boost(interests,k,2)
+  function overlap(a,b,formats){
+   let total=0
+   for(const [k,n] of a)if(b.has(k)){
+    if(k.startsWith(':'))total+=formats?(k===':text'?0.2:2):0
+    else total+=3+Math.log2(1+Math.min(n,b.get(k)))
+   }
+   return total
+  }
+  const ranked=list.filter(x=>x!==target&&(includeFollowed||!u.following.includes(x.id))).map(x=>{
+   const map=byAuthor.get(x.id)
+   const similar=overlap(map,byAuthor.get(target.id)||new Map(),true)
+   const enabled=u.matchEnabled!==false&&x.matchEnabled!==false
+   const common=enabled&&x.matchEnabled===true?(x.interests||[]).filter(k=>u.interests?.includes(k)):[]
+   const themes=enabled?[...map.keys()].filter(k=>!k.startsWith(':')&&interests.has(k)&&!common.includes(k)):[]
+   const compatible=enabled&&!!u.goal&&goals[pairs[goals.indexOf(u.goal)]]===x.goal
+   const match=enabled?overlap(map,interests,false)+common.length*6+(compatible?6:0):0
+   const tags=[...common,...themes].slice(0,4)
+   const reason=compatible?'Цель профиля — '+x.goal.toLowerCase():common.length?'Общие интересы':'Публикует на интересные вам темы'
+   // Dice similarity for chosen topics, plus observed topics and compatible goals.
+   const base=common.length?2*common.length/((x.interests?.length||0)+(u.interests?.length||0)):0
+   const percent=Math.round(100*Math.min(1,base+(1-base)*(1-Math.pow(.75,themes.length+(compatible?1:0)))))
+   return {x,similar,match,score:similar+1.6*match,detail:match?{tags,reason,percent}:null}
+  }).sort((a,b)=>b.score-a.score)
+  return ranked
+ }
+ const suggestion=({x,detail})=>({person:person(x),cover:x.coverVersion,bio:shortBio(x.bio,premium(x)),canMessage:can(x,'messages'),detail})
+ if(area==='matches'&&get){
+  const enabled=u.matchEnabled!==false
+  const ranked=enabled?recommend(u).filter(r=>r.detail):[]
+  const people=ranked.sort((a,b)=>b.detail.percent-a.detail.percent||b.match-a.match)
+  const authors=new Set(posts.filter(p=>!p.paid).map(p=>p.owner))
+  const groups=enabled?s.chats.filter(c=>c.kind==='group'&&c.access==='open'&&c.members.length&&
+   !c.members.includes(me)&&!c.banned?.includes(me)&&!blocked(find(c.members[0])))
+   .map(c=>({id:c.id,title:c.title,count:c.members.length,tags:relevant(c.title+' '+(c.alias||''))}))
+   .filter(c=>c.tags.length).sort((a,b)=>b.tags.length-a.tags.length).slice(0,30):[]
+  // Project discovery uses open calls in accessible posts. Never inspect messages.
+  const projects=[]
+  if(enabled)for(const p of posts){
+   if(p.owner===me||p.paid||!can(find(p.owner),'profile')||find(p.owner).matchEnabled===false)continue
+   const title=[p.article?.title,p.fold?.title,p.text].filter(Boolean).join(' ')
+   if(!/проект|стартап|ищу команду|собираю команду|#project/i.test(title))continue
+   const tags=relevant(title)
+   if(tags.length)projects.push({id:p.id,title:title.slice(0,140),author:person(find(p.owner)).address,tags})
+   if(projects.length===30)break
+  }
+  return {enabled,groups,projects,items:people.slice(0,40).map(r=>({...suggestion(r),author:authors.has(r.x.id)}))}
+ }
  if(area==='people'){
- if(!id||id==='suggested')return list.map(person)
+ if(!id)return list.map(person)
+ if(id==='suggested'||op==='matches'){
+  const target=id==='suggested'?u:find(id)
+  if(!can(target,'profile')||target.botOwner)fail(403)
+  const ranked=recommend(target)
+  if(id==='suggested')return ranked.map(({x})=>person(x))
+  const card=suggestion
+  const personal=ranked.filter(r=>r.match>0).slice(0,10)
+  return {detail:recommend(u,true).find(r=>r.x===target)?.detail||null,matches:personal.map(card),similar:ranked.filter(r=>r.similar>0&&!personal.includes(r)).slice(0,10).map(card)}
+ }
  if(id==='by-handle')return person(s.users.find(a=>key(a.handle)===key(decodeURIComponent(op)))||fail())
  const x=find(id)
- if(op==='follow'){u.followedAt??={};if(del)delete u.followedAt[id];else if(!u.following.includes(id)){u.followedAt[id]=Date.now();count(id,'follows')}toggle(u.following,id,!del);if(!del)notify(id,'follow')}
+ if(x.botOwner){
+  if(op==='posts'||op==='publications'||op==='media')return page([])
+  if(op)fail(403)
+  return {...profile(x),visible:false,business:null,bot:true,canMessage:!!publicBot(x)&&!blocked(x)}
+ }
+ if(op==='follow'){u.followedAt??={};if(del)delete u.followedAt[id];else if(!u.following.includes(id)){u.followedAt[id]=Date.now();count(id,'follows');const source=campaign(id);if(source)toggle(source.subscribers??=[],me,true)}toggle(u.following,id,!del);if(!del)notify(id,'follow')}
  if(op==='visit'&&add){if(can(x,'profile'))count(id,'profile');return ok}
  if(op==='followers')return s.users.filter(a=>a.following.includes(id)).map(person)
  if(op==='following')return x.following.map(i=>person(find(i)))
@@ -464,7 +676,7 @@ async function api(s,path,method,h,q,b,browser){
     s.drafts??={}
     s.drafts[b.id]={owner:me,key}
    }
-   if(q.purpose==='post'){s.mediaOwners??={};s.mediaOwners[b.id]=me}
+   if(q.purpose==='post'||q.purpose==='story'){s.mediaOwners??={};s.mediaOwners[b.id]=me}
    s.files[b.id]=b
    return b
   }
@@ -483,19 +695,32 @@ async function api(s,path,method,h,q,b,browser){
    return {discardDraft:fileId}
   }
   if(s.drafts?.[id]&&s.drafts[id].owner!==me)fail(403)
+  // Also gate direct attachment URLs, poll images and the contents of articles.
+  if(s.posts.some(p=>!p.paid&&locked(find(p.owner))&&(
+   p.media.some(f=>f.id===id)||p.article?.cover?.id===id||
+   p.article?.blocks.some(o=>o.files?.some(f=>f.id===id))||
+   p.poll?.options.some(o=>o.photo?.id===id))))fail(403)
   return {download:s.files[id]?.id||fail()}
  }
  if(area==='feed'||area==='explore'){
   const items=posts.filter(p=>!p.paid&&(q.mode!=='following'||u.following.includes(p.owner)))
+  if(q.mode==='recommended'){
+   // Promote relevant authors within the recent timeline, keeping chronological subscriptions.
+   const affinity=new Map(recommend(u,true).map(({x,match})=>[x.id,Math.min(match,12)]))
+   const priority=new Map(items.map(p=>[p.id,Date.parse(p.createdAt)+((affinity.get(p.owner)||0)+
+    Math.min(24,12*relevant([p.text,p.fold?.title,p.article?.title].join(' ')).length))*3600000]))
+   items.sort((a,b)=>priority.get(b.id)-priority.get(a.id))
+  }
   if(!pro){
    const ads=posts.filter(p=>p.paid&&premium(find(p.owner)))
    ads.forEach((ad,i)=>items.splice(2+i*10,0,ad))
   }
   return page(items.map(dto))
  }
- if(area==='search')return {people:list.map(person),posts:posts.filter(p=>matches(p.text)).map(dto),following:u.following}
+ if(area==='search')return {bots:botList(),people:list.map(person),posts:posts.filter(p=>matches(p.text)).map(dto),following:u.following}
  if(area==='activity'){
- const items=s.activity.filter(x=>x.owner===me)
+ const visibleIds=new Set(posts.map(p=>p.id))
+ const items=s.activity.filter(x=>x.owner===me).map(x=>x.postId&&!visibleIds.has(x.postId)?{...x,postText:'',postMedia:null}:x)
  if(id==='read')items.forEach(x=>x.read=true)
  return {...page(items),unread:items.filter(x=>!x.read).length}
  }
@@ -541,7 +766,9 @@ async function api(s,path,method,h,q,b,browser){
   }
   if(!add||!b||typeof b.id!=='string'||!/^[a-z0-9-]{8,50}$/i.test(b.id)||typeof b.title!=='string'||b.title.length>180||
     !Array.isArray(b.blocks)||!b.blocks.length||b.blocks.length>150||JSON.stringify(b).length>300000)fail(400)
-  const old=drafts.find(a=>a.id===b.id)
+  const editing=id&&s.posts.find(p=>p.id===id&&p.owner===me&&p.article?.id===b.id)
+  if(id&&!editing)fail(403)
+  const old=editing?editing.article:drafts.find(a=>a.id===b.id)
   if((old?.revision||0)!==b.revision)fail(409)
   const media=f=>{
    const file=s.files[f?.id]
@@ -552,6 +779,7 @@ async function api(s,path,method,h,q,b,browser){
   if(cover&&cover.kind!=='image')fail(400)
   const blocks=b.blocks.map(o=>{
    if(!o||!['fold','quote','pull','html','media','table','code','math','line','link','post'].includes(o.kind)||typeof o.text!=='string'||typeof o.id!=='string')fail(400)
+   if(o.kind==='math'&&!old?.blocks.some(v=>v.kind==='math'&&v.id===o.id&&v.text===o.text))fail(400)
    if(o.kind==='media'&&(!Array.isArray(o.files)||!o.files.length||o.files.length>4))fail(400)
    if(o.kind==='link'&&!/^https?:\/\//i.test(o.text)||o.kind==='post'&&!/^[a-z0-9-]{1,64}$/i.test(o.text))fail(400)
    if(o.kind==='table'&&(!Array.isArray(o.cells)||!o.cells.length||o.cells.length>10||
@@ -569,6 +797,11 @@ async function api(s,path,method,h,q,b,browser){
   })
   const article={id:b.id,title:b.title,blocks,cover,updatedAt:now(),revision:b.revision+1}
   if(articleLength(article)>maxText)fail(413)
+  if(editing){
+   if(!article.title.trim()||!blocks.some(o=>o.kind==='media'||o.cells?.some(r=>r.some(v=>v.trim()))||o.kind!=='line'&&o.text.replace(/<[^>]*>|&nbsp;/g,'').trim()))fail(400)
+   editing.article=article;editing.editedAt=now()
+   return article
+  }
   s.articles??={}
   s.articles[me]=[article,...drafts.filter(a=>a.id!==b.id)]
   return article
@@ -601,6 +834,22 @@ async function api(s,path,method,h,q,b,browser){
   return dto(p)
  }
  const p=posts.find(x=>x.id===id)||fail()
+ if(op==='click'&&add&&p.paid&&me!==p.owner){
+  const source=find(p.owner).campaigns?.find(c=>c.id===id)||fail()
+  if(!can(find(p.owner),'profile'))fail(403)
+  source.clicks=(source.clicks||0)+1
+  toggle(source.visitors??=[],me,true)
+  ;(u.referrals??={})[p.owner]={id,until:Date.now()+day}
+  return ok
+ }
+ if(op==='like'&&me!==p.owner){
+  const all=find(p.owner).campaigns||[]
+  if(del){for(const c of all)if(c.likesByPost?.[id])toggle(c.likesByPost[id],me,false)}
+  else if(add&&!p.likes.includes(me)){
+   const source=p.paid?all.find(c=>c.id===id):campaign(p.owner)
+   if(source)toggle((source.likesByPost??={})[id]??=[],me,true)
+  }
+ }
  if(op==='vote'&&add)return vote(p.poll)
  if(op==='comments'){
  if(get)return p.comments.map(commentDto).sort((a,b)=>b.likes-a.likes)
@@ -621,7 +870,7 @@ async function api(s,path,method,h,q,b,browser){
  const history=c=>c.messages.filter(visible)
  const msg=m=>{
   const {hiddenFor,reactions={},replyTo,...fields}=m
-  return {...fields,...(m.sharedPost?.poll?{sharedPost:posts.filter(p=>p.id===m.sharedPost.id).map(dto)[0]||null}:{}),poll:results(m.poll),mine:m.senderId===me,reactions:Object.values(reactions),myReaction:reactions[me],replyTo:replyTo&&visible(replyTo)?msg({...replyTo,replyTo:null}):null}
+  return {...fields,...(m.sharedPost?{sharedPost:posts.filter(p=>p.id===m.sharedPost.id).map(dto)[0]||null}:{}),poll:results(m.poll),mine:m.senderId===me,reactions:Object.values(reactions),myReaction:reactions[me],replyTo:replyTo&&visible(replyTo)?msg({...replyTo,replyTo:null}):null}
  }
  const permissions=['invite','edit','ban','tag','delete','pin','promote']
  const allowed=(c,right)=>c.members[0]===me||c.admins?.[me]?.includes(right)
@@ -636,16 +885,22 @@ async function api(s,path,method,h,q,b,browser){
   }:{}),
   banned:allowed(c,'ban')?(c.banned||[]).map(i=>person(find(i))):[]
  })
- const chat=c=>({blocked:readOnly(c),typing:c.members.filter(i=>i!==me&&c.typing?.[i]>Date.now()).map(i=>person(find(i)).name),
+ const responder=c=>c.kind==='direct'&&bots().find(t=>t.enabled&&(t.kind==='public'?t.id:t.owner)===c.members.find(i=>i!==me))
+ const chat=c=>({assistant:responder(c)?.ai?'ai':responder(c)?'rules':undefined,blocked:readOnly(c),typing:c.members.filter(i=>i!==me&&c.typing?.[i]>Date.now()).map(i=>person(find(i)).name),
  theme:c.themes?.[me]||c.groupTheme,privacy:shielded(c),myShield:!!c.shields?.[me]&&pro,ttl:c.ttl||0,id:c.id,kind:c.kind,
  peer:c.kind==='direct'?participant(c.members.find(i=>i!==me)||me):null,group:c.kind==='group'?group(c):null,
  lastMessage:history(c).length?msg(history(c)[0]):null,lastMessageAt:history(c)[0]?.createdAt||c.createdAt,unread:history(c).filter(m=>m.senderId!==me&&m.createdAt>(c.read[me]||'')).length,pinnedPosition:c.pins[me]<(pro?10:5)?c.pins[me]??null:null,peerReadAt:c.read[c.members.find(i=>i!==me)]||null,muted:c.muted[me]===true||c.muted[me]>Date.now(),muteUntil:typeof c.muted[me]==='number'?c.muted[me]:0,pins:c.starred.filter(visible).map(msg),canPin:c.kind==='direct'||allowed(c,'pin'),canModerate:c.kind==='group'&&allowed(c,'delete'),canDeleteForAll:c.kind==='direct'||c.members[0]===me})
+ function event(c,text){
+  c.messages.unshift({id:uid(),conversationId:c.id,senderId:me,kind:'text',text,files:[],createdAt:now(),service:true})
+ }
+ const added=(c,ids)=>{if(ids.length)event(c,person(u).name+' добавил(а) в беседу '+ids.map(i=>person(find(i)).name).join(', '))}
+
  function create(members,title){
  const c={id:uid(),kind:title?'group':'direct',invite:title?uid():undefined,title,avatarFileId:b.avatarFileId||null,members:[...new Set([me,...members])],messages:[],read:{},muted:{},pins:{},starred:[],createdAt:now()}
  s.chats.unshift(c);return c
  }
  const direct=i=>{
-  if(!can(find(i),'messages'))fail(403)
+  if(!can(find(i),'messages')||find(i).botOwner&&!publicBot(find(i)))fail(403)
   const c=joined.find(c=>c.kind==='direct'&&c.members.includes(i))||create([i])
   if(c.dismissed)c.dismissed=c.dismissed.filter(x=>x!==me)
   return c
@@ -685,11 +940,26 @@ async function api(s,path,method,h,q,b,browser){
  if(c.typing)delete c.typing[me]
  remember(c);c.messages.unshift(m);mentions(m.text,{chat:c});return msg(m)
  }
+ if(area==='gift'&&add){
+  const chat=chats.find(c=>c.id===id&&c.kind==='direct')||fail()
+  const recipient=find(chat.members.find(i=>i!==me))
+  if(recipient.botOwner||limited(chat)||!can(recipient,'messages'))fail(403)
+  if(!['month','year'].includes(b.plan)||typeof b.key!=='string'||!/^[a-f0-9-]{36}$/.test(b.key))fail(400)
+  const receipts=u.gifts??={}
+  if(receipts[b.key])return receipts[b.key]
+  const until=extendMonth(Math.max(Date.now(),recipient.subscription?.until||0),b.plan==='year'?12:1)
+  recipient.subscription={plan:b.plan,until}
+  const message=send(chat,{text:'🎁 Match Premium в подарок на '+(b.plan==='year'?'год':'месяц')})
+  chat.messages[0].gift={plan:b.plan,until}
+  return receipts[b.key]={id:message.id,until}
+ }
  if(area==='posts'&&op==='share'){const p=posts.find(x=>x.id===id)||fail();for(const i of b.userIds)send(direct(i),{...b,sharedPost:dto(p)});p.shares+=b.userIds.length;return ok}
  if(area==='groups'&&!id&&add){
   if(!Array.isArray(b.memberIds)||b.memberIds.length>49||typeof b.title!=='string'||!b.title.trim()||b.title.length>100)fail(400)
-  for(const i of b.memberIds)if(!can(find(i),'messages'))fail(403)
-  return chat(create(b.memberIds,b.title.trim()))
+  for(const i of b.memberIds)if(find(i).botOwner||!can(find(i),'messages'))fail(403)
+  const room=create(b.memberIds,b.title.trim())
+  added(room,room.members.slice(1))
+  return chat(room)
  }
  if(area==='groups'&&id==='discover'&&get)return s.chats.filter(c=>c.kind==='group'&&c.access==='open'&&c.members.length&&!c.members.includes(me)&&!c.banned?.includes(me)&&matches(c.title+' '+(c.alias||''))).map(c=>({id:c.id,title:c.title,count:c.members.length}))
  if(area==='groups'&&id==='join'&&add){
@@ -700,7 +970,7 @@ async function api(s,path,method,h,q,b,browser){
    if(c.members.length>=50)fail(409)
    const token=c.invite===b.invite||c.extraLinks?.includes(b.invite)?b.invite:null
    if(c.approval){c.requests??={};c.requests[me]=token;return {pending:true}}
-   c.members.push(me)
+   c.members.push(me);event(c,person(u).name+' вступил(а) в беседу')
    if(c.requests)delete c.requests[me]
    if(token){c.usage??={};c.usage[token]=(c.usage[token]||0)+1}
   }
@@ -760,9 +1030,11 @@ async function api(s,path,method,h,q,b,browser){
   const m=history(c).find(x=>x.id===id)
   if(!m||m.service)continue
   if(method==='PATCH'&&m.senderId===me){if(limited(c))fail(403);m.text=b.text;m.editedAt=now();return msg(m)}
-  if(op==='reaction'&&add&&['🔥','❤️','👍','👏','😂','😮','😢'].includes(b.emoji)){
+  if(op==='reaction'&&add){
+   if(limited(c))fail(403)
+   if(!['match',...'🔥👍👏😂😮😢😍😁🤩🤯🤔😱🤬🥰🥳😎🤝🙏💯🎉😴🤣🤗🤨🙈😇😏💋🤓🤪🫡🥹🫶👌👎🤡💔💜✨⚡🍓🏆🤷🕊🐳🌚🍾💅🗿👀😐😈😨🥱🤮🆒🍌💩🎄🎁💘😘🤷😅😡🥲👋😬🤭🫠','❤️','❤️‍🔥','☃️','🤷‍♀️'].includes(b.emoji))fail(400)
    m.reactions??={}
-   if(m.reactions[me]===b.emoji)delete m.reactions[me]
+   if(!b.ensure&&m.reactions[me]===b.emoji)delete m.reactions[me]
    else m.reactions[me]=b.emoji
    return ok
   }
@@ -818,7 +1090,7 @@ async function api(s,path,method,h,q,b,browser){
     if(b.accept===true&&!c.members.includes(target)){
      if(c.members.length>=50||c.banned.includes(target))fail(403)
      find(target)
-     c.members.push(target)
+     c.members.push(target);event(c,person(find(target)).name+' вступил(а) в беседу по заявке')
      if(token){c.usage??={};c.usage[token]=(c.usage[token]||0)+1}
     }
     delete c.requests[target]
@@ -849,17 +1121,17 @@ async function api(s,path,method,h,q,b,browser){
     const ids=[...new Set(b.ids)].filter(i=>!c.members.includes(i))
     if(c.members.length+ids.length>50)fail(409)
     for(const i of ids){
-     if(c.banned.includes(i)||!can(find(i),'messages'))fail(403)
+     if(find(i).botOwner||c.banned.includes(i)||!can(find(i),'messages'))fail(403)
      if(c.requests)delete c.requests[i]
     }
-    c.members.push(...ids)
+    c.members.push(...ids);added(c,ids)
     break
    }
    case 'add':
     requireRight('invite')
-    if(c.banned.includes(target)||!can(find(target),'messages'))fail(403)
+    if(find(target).botOwner||c.banned.includes(target)||!can(find(target),'messages'))fail(403)
     if(c.requests)delete c.requests[target]
-    if(!c.members.includes(target)){if(c.members.length>=50)fail(409);c.members.push(target)}
+    if(!c.members.includes(target)){if(c.members.length>=50)fail(409);c.members.push(target);added(c,[target])}
     break
    case 'rights': {
     requireRight('promote')
@@ -887,6 +1159,7 @@ async function api(s,path,method,h,q,b,browser){
     requireRight('ban')
     if(!manageable)fail(403)
     if(b.action==='ban')c.banned.push(target)
+    event(c,person(u).name+' исключил(а) из беседы '+person(find(target)).name)
     c.members=c.members.filter(i=>i!==target)
     delete c.admins[target];delete c.pins[target];delete c.tags[target];delete c.restricted[target]
     break
@@ -942,7 +1215,42 @@ async function api(s,path,method,h,q,b,browser){
   for(const pin of c.starred)if(pin.id===m.id)pin.tasks=m.tasks
   return msg(m)
  }
- if(op==='messages')return add?send(c,b):page(history(c).map(msg))
+ if(op==='messages'){
+  if(!add)return page(history(c).map(msg))
+  const result=send(c,b)
+  const peer=c.kind==='direct'&&c.members.find(i=>i!==me)
+  const bot=responder(c)
+  if(bot&&typeof b.text==='string'&&b.text.trim()){
+   const input=b.text.trim().slice(0,4000)
+   let reply=bot.rules.find(x=>x.trigger.toLowerCase().split('|').some(k=>k.trim()&&input.toLowerCase().includes(k.trim())))?.reply
+   if(!reply&&bot.ai&&!shielded(c)){
+    const minute=Math.floor(Date.now()/60000)
+    if(bot.minute!==minute){bot.minute=minute;bot.calls=0}
+    if(++bot.calls<=20){
+     const cache=bot.id+':'+bot.model+':'+bot.secret+':'+bot.prompt
+     if(!answers.has(cache)){
+      let answer=''
+      try{
+       const secret=await vault.read(bot.secret)
+       if(!secret)throw Error('Missing provider configuration')
+       const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',redirect:'error',
+        headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},
+        body:JSON.stringify({model:bot.model,max_tokens:400,messages:[{role:'system',content:bot.prompt},{role:'user',content:input}]}),
+        signal:AbortSignal.timeout(10000)})
+       if(response.ok){
+        const value=(await response.json()).choices?.[0]?.message?.content
+        if(typeof value==='string')answer=value.trim().slice(0,2000)
+       }
+      }catch{}
+      answers.set(cache,answer)
+     }
+     reply=answers.get(cache)
+    }
+   }
+   c.messages.unshift({id:uid(),conversationId:c.id,senderId:peer,kind:'text',automated:true,text:reply||bot.fallback,files:[],createdAt:new Date(Date.parse(result.createdAt)+1).toISOString(),expiresAt:result.expiresAt})
+  }
+  return result
+ }
  if(op==='media'||op==='search')return page(history(c).filter(m=>op==='media'?m.kind!=='circle'&&m.files.length:matches(m.text)).map(msg))
  if(op==='read')c.read[me]=now()
  if(op==='clear'||op==='delete'){
@@ -970,6 +1278,7 @@ async function api(s,path,method,h,q,b,browser){
  }
  if(op==='leave'){
   if(!add||c.kind!=='group')fail(405)
+  event(c,person(u).name+' вышел(ла) из беседы')
   c.members=c.members.filter(i=>i!==me)
   if(c.tags)delete c.tags[me]
   if(c.restricted)delete c.restricted[c.members[0]]
@@ -1042,8 +1351,25 @@ async function api(s,path,method,h,q,b,browser){
  if(b.link){
   try{const url=new URL(b.link);if(!['http:','https:'].includes(url.protocol)||url.href.length>2000)fail(400);link=url.href}catch{fail(400)}
  }
- checkBatch([file,overlay].filter(Boolean))
- const x={id:uid(),owner:me,hours,link,ad:b.ad===true,file,overlay,caption,studio:b.studio===true,kind:file.kind==='video'?'video':'photo',createdAt:now(),expiresAt:new Date(Date.now()+hours*3600000).toISOString(),views:[],reactions:{}};if(x.ad)launch(x,'story');s.stories.unshift(x);mentions(caption+" "+String(b.labelText||"").slice(0,4000),{story:x});return story(x)}
+ function transform(p){
+  const keyBounds={x:[0,1080],y:[0,1920],w:[1,60000],h:[1,60000],angle:[-3600,3600],brightness:[0,200],contrast:[0,200],saturation:[0,200]}
+  const fields={}
+  for(const [k,[min,max]] of Object.entries(keyBounds)){
+   if(!Number.isFinite(p?.[k])||p[k]<min||p[k]>max)fail(400)
+   fields[k]=p[k]
+  }
+  return fields
+ }
+ const base=b.base?transform(b.base):undefined
+ if(b.layers&&(!Array.isArray(b.layers)||b.layers.length>6))fail(400)
+ const layers=(b.layers||[]).map(o=>{
+  const file=s.files[o.fileId]
+  if(!['image','video'].includes(file?.kind)||s.mediaOwners?.[file.id]!==me)fail(400)
+  return {...transform(o),file}
+ })
+ checkBatch([file,overlay,...layers.map(l=>l.file)].filter(Boolean))
+ const clipMs=Number.isFinite(b.clipMs)?Math.max(5000,Math.min(120000,b.clipMs)):5000
+ const x={base,layers,clipMs,id:uid(),owner:me,hours,link,ad:b.ad===true,file,overlay,caption,studio:b.studio===true,kind:file.kind==='video'?'video':'photo',createdAt:now(),expiresAt:new Date(Date.now()+hours*3600000).toISOString(),views:[],reactions:{}};if(x.ad)launch(x,'story');s.stories.unshift(x);mentions(caption+" "+String(b.labelText||"").slice(0,4000),{story:x});return story(x)}
  const x=s.stories.find(x=>x.id===id)||fail()
  if(x.owner!==me&&(x.expiresAt<=now()||!can(find(x.owner),'posts')||x.ad&&!eligible(x)))fail(404)
  if(del&&x.owner===me)s.stories=s.stories.filter(i=>i!==x)
@@ -1065,6 +1391,7 @@ try{
  const type={woff2:'font/woff2',woff:'font/woff',js:'text/javascript',html:'text/html; charset=utf-8',css:'text/css',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}[p.split('.').pop()]
  return new Response(Uint8Array.from(atob(assets[p]),x=>x.charCodeAt(0)),{headers:{'Content-Type':type,'Cache-Control':p.startsWith('/assets/')?'private,max-age=86400':'no-cache'}})
  }
+ const answers=new Map()
  const store=env.BUCKET, path=url.pathname.slice(11), q=Object.fromEntries(url.searchParams)
  const browser=h.get('cookie')?.match(/(?:^|; *)match_demo=([a-f0-9-]{36})/)?.[1]||uid()
  const ct=h.get('content-type')||''
@@ -1109,7 +1436,8 @@ try{
  const dirty=prune(s)||s!==old
  const before=s.sessions.find(x=>x.browser===browser&&x.sessionId===h.get("x-vibex-session"))?.last
  const queued=s.queue?.length
- const result=await api(s,path,method,h,q,b,browser)
+ const vault={read:async key=>key?.startsWith('bot-key-')?(await (await store.get(key))?.json())?.value:null}
+ const result=await api(s,path,method,h,q,b,browser,answers,vault)
  if(result.download){
  const f=await store.get('files/'+result.download);if(!f)fail()
  let body=f.body,type=f.httpMetadata.contentType
@@ -1127,7 +1455,12 @@ try{
  return new Response(body,{headers:{'content-type':type,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}})
  }
  const touched=method==='GET'&&before!==s.sessions.find(x=>x.browser===browser&&x.sessionId===h.get("x-vibex-session"))?.last
- if((queued!==s.queue?.length||dirty||touched||(method!=='GET'&&!result.waiting))&&!(await store.put('demo.json',JSON.stringify(s),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}})))continue
+ if(vault.write)await store.put(vault.write.id,JSON.stringify({value:vault.write.value}),{httpMetadata:{contentType:'application/json'}})
+ if((queued!==s.queue?.length||dirty||touched||(method!=='GET'&&!result.waiting))&&!(await store.put('demo.json',JSON.stringify(s),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}}))){
+  if(vault.write)await store.delete(vault.write.id)
+  continue
+ }
+ if(vault.remove)await store.delete(vault.remove)
  const headers={'cache-control':'no-store'}
  if(result.failure)fail(result.failure)
  if(method==='DELETE'&&/^files\/uploads\/[a-f0-9]{32}$/.test(path)){

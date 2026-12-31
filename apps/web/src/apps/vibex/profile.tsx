@@ -1,3 +1,5 @@
+import {BotResults} from "./bots"
+import {useQuery as useRecommendations} from "@tanstack/react-query"
 import {api} from "@/lib/api"
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -332,7 +334,7 @@ function ProfileHeader({ profile, onEdit }: { profile: VibexProfileDto; onEdit: 
                 data-testid="profile-follow"
               >
                 <RiUserAddLine className="size-[17px] shrink-0" />
-                <span className="truncate">{t("vibex.profile.follow")}</span>
+                <span className="truncate">{profile.price?"Следить":t("vibex.profile.follow")}</span>
               </button>
             )}
           </div>
@@ -810,17 +812,22 @@ export function PersonPage({ id }: { id: string }) {
   const posts = usePersonPosts(id, "post", tab === "posts");
   const reposts = usePersonPosts(id, "repost", tab === "reposts");
   const [editing, setEditing] = useState(false);
-  if (profile.isError) return <EmptyState icon={<RiUserSearchLine className="size-7" />} title={t("vibex.person.unavailable")} />;
+
   const visit=profile.data&&!profile.data.me&&profile.data.visible?profile.data.person.id:null
   useEffect(()=>{
     if(!visit)return
     const timer=setTimeout(()=>{if(!document.hidden)void api.post("/api/vibex/people/"+visit+"/visit").catch(()=>{})},400)
     return ()=>clearTimeout(timer)
   },[visit])
+  if (profile.isError) return <EmptyState icon={<RiUserSearchLine className="size-7" />} title={t("vibex.person.unavailable")} />;
+  if(profile.data?.person.bot)return <BotResults items={[{...profile.data.person,description:profile.data.bio}]}/>
   const title = profile.data?.person.name ?? "";
   return (
     <div className="flex flex-col gap-3" data-testid="person-page">
       {profile.data ? <ProfileHeader profile={profile.data} onEdit={() => setEditing(true)} /> : <Skeleton className="h-[300px] rounded-[28px]" />}
+      {profile.data&&<Membership key={profile.data.person.id} profile={profile.data}/>}
+      {visit&&<Recommendations id={visit}/>}
+      {!profile.data?.locked&&<>
       <ProfileTabs tab={tab} onTab={setTab} />
       {profile.data && !profile.data.visible && !profile.data.me ? (
         <EmptyState icon={<RiUserForbidLine className="size-7" />} title={t("vibex.profile.private")} />
@@ -836,6 +843,7 @@ export function PersonPage({ id }: { id: string }) {
       ) : (
         <PostList query={reposts} empty={<FeedEmpty mine={profile.data?.me} reposts />} />
       )}
+      </>}
       {profile.data?.me && <ProfileEditor profile={profile.data} open={editing} onClose={() => setEditing(false)} />}
     </div>
   );
@@ -844,4 +852,35 @@ export function PersonPage({ id }: { id: string }) {
 export function MePage() {
   const me = useVibexSelf()!;
   return <PersonPage id={me.id} />;
+}
+
+type Suggestion={person:VibexPersonDto;cover:number;bio:string;detail:Detail|null}
+import {Why,type Detail} from "./matches"
+import {Membership} from "./subscriptions"
+function Recommendations({id}:{id:string}){
+ const {data}=useRecommendations({queryKey:['vibex','follows','recommend',id],queryFn:()=>api.get<{similar:Suggestion[];matches:Suggestion[];detail:Detail|null}>('/api/vibex/people/'+id+'/matches'),staleTime:15000})
+ if(!data)return null
+ return <>{data.detail&&<section className="mx-common">
+   <div className="min-w-0"><strong>У вас есть общее</strong><Why detail={data.detail}/></div>
+   <div className="mx-meter" style={{background:'conic-gradient(var(--primary) '+data.detail.percent+'%,var(--surface-secondary) 0)'}}><b>{data.detail.percent}%</b></div>
+  </section>}
+ {[data.matches,data.similar].map((list,i)=>list.length>0&&<section key={i} className="min-w-0 rounded-3xl bg-surface py-4">
+  <h3 className="mb-3 px-4 font-semibold">{i?'Похожие профили':'Мэтчи'}</h3>
+  <div className="flex snap-x gap-3 overflow-x-auto px-4" data-gesture-owner="suggestions">
+   {list.map(x=><SuggestCard key={x.person.id} item={x}/>)}
+  </div></section>)}</>
+}
+function SuggestCard({item:{person:p,cover,bio,detail}}:{item:Suggestion}){
+ const push=useVibex(s=>s.push),follow=useFollow(p.id)
+ return <div className="relative w-[min(72vw,260px)] shrink-0 snap-center overflow-hidden rounded-2xl border border-border">
+  <button className="block w-full text-left" onClick={()=>push({kind:'person',id:p.id})}>
+  <Cover person={p} version={cover} className="h-20"/>
+  <div className="relative -mt-7 px-3 pb-3">
+   <div className="w-fit rounded-full border-[3px] border-surface"><Avatar name={p.name} userId={p.id} version={p.avatarVersion} size={54}/></div>
+   <strong className="block truncate">{p.name}</strong><small className="block truncate text-text-secondary">{p.address}</small>
+   {detail&&<Why detail={detail}/>}
+   {bio&&<p className="mt-1 line-clamp-2 break-words text-sm">{bio}</p>}
+  </div></button>
+  <button disabled={follow.isPending} onClick={()=>follow.mutate(true)} className="absolute right-3 top-[86px] rounded-full bg-primary px-4 py-1 text-sm font-semibold text-white">Читать</button>
+ </div>
 }

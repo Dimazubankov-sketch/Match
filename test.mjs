@@ -505,3 +505,154 @@ assert.equal((await demo.run('/me')).phone,own.phone)
  assert.equal((await user.run('/articles')).drafts.length,1)
  console.log('Browser account caps and draft length on downgrade OK')
 }
+
+// Exercise new features against isolated users. Never call a live model.
+{
+ const owner=await guest("Студия"), visitor=await guest("Посетитель"), other=await guest("Сосед")
+ const id=owner.p.profileId, peer=visitor.p.profileId, third=other.p.profileId
+ const config={kind:"public",name:"Дизайн",description:"Узнать стоимость",handle:"studio_"+id.slice(0,8),enabled:true,rules:[{trigger:"цена | сколько",reply:"100 ₽"}],fallback:"Добрый день"}
+ const bot=await owner.run('/bots',config)
+ await visitor.run('/bots',config,undefined,409)
+ await visitor.run('/bots/'+bot.id,config,undefined,404)
+ const result=await visitor.run('/search?q=@'+bot.handle)
+ assert.equal(result.bots[0].id,bot.id)
+ assert.ok(!result.people.length)
+ const talk=async userId=>'/chats/'+(await visitor.run('/chats/direct',{userId})).id+'/messages'
+ const messages=await talk(bot.id)
+ await visitor.run(messages,{text:"Сколько стоит сайт?"})
+ const reply=(await visitor.run(messages)).items[0]
+ assert.ok(reply.automated)
+ assert.equal(reply.text,"100 ₽")
+ await visitor.run('/messages/'+reply.id+'/reaction',{emoji:'match'})
+ assert.equal((await visitor.run(messages)).items[0].myReaction,'match')
+ await owner.run('/bots/'+bot.id,{...config,enabled:false})
+ await visitor.run(messages,{text:'Привет'},undefined,403)
+ assert.deepEqual(await visitor.run('/bots/search?q='+bot.handle),[])
+ const assistant=await owner.run('/bots',{...config,kind:'assistant'})
+ const dm=await talk(id)
+ await visitor.run(dm,{text:'День добрый'})
+ assert.equal((await owner.run(dm)).items[0].text,config.fallback)
+ const localFetch=global.fetch
+ const testKey=crypto.randomUUID()
+ const connected=await owner.run('/bots/'+assistant.id,{...config,kind:'assistant',ai:true,model:'test/model',apiKey:testKey,prompt:'Test'})
+ assert.ok(connected.connected&&!JSON.stringify(connected).includes(testKey))
+ let sent
+ global.fetch=async (url,options)=>{
+  if(url!=='https://openrouter.ai/api/v1/chat/completions')return localFetch(url,options)
+  sent=JSON.parse(options.body)
+  return Response.json({choices:[{message:{content:'Тестовый ответ'}}]})
+ }
+ try{
+  await visitor.run(dm,{text:'Сообщение'})
+  assert.deepEqual(sent.messages.map(x=>x.content),['Test','Сообщение'])
+  assert.equal((await owner.run(dm)).items[0].text,'Тестовый ответ')
+ }finally{global.fetch=localFetch}
+ await owner.run('/bots/'+assistant.id,undefined,undefined,200,'DELETE')
+ const group=await owner.run('/groups',{title:'Команда',memberIds:[peer]})
+ const path='/groups/'+group.id
+ const event=async pattern=>{
+  const m=(await visitor.run(path+'/messages')).items[0]
+  assert.ok(m.service);assert.match(m.text,pattern)
+ }
+ await owner.run(path+'/manage',{action:'add',userId:third});await event(/добавил/)
+ await owner.run(path+'/manage',{action:'remove',userId:third});await event(/исключил/)
+ await other.run('/groups/join',{invite:group.group.invite});await event(/вступил/)
+ await other.run(path+'/leave',{});await event(/вышел/)
+ const draft=await owner.run('/articles',{id:crypto.randomUUID(),title:'Заметки',revision:0,blocks:[{id:'body',kind:'html',text:'Текст'}]})
+ const p=await owner.run('/posts',{articleId:draft.id,articleRevision:1})
+ await visitor.run('/posts/'+p.id+'/like',{})
+ const edits={...draft,title:"Заметки о дизайне"}
+ await visitor.run('/articles/'+p.id,edits,undefined,403)
+ await owner.run('/articles/'+p.id,edits)
+ await owner.run('/articles/'+p.id,edits,undefined,409)
+ const changed=await owner.run('/posts/'+p.id)
+ assert.equal(changed.article.title,edits.title)
+ assert.equal(changed.likes,1)
+ const organic=await owner.run('/posts',{text:'Дизайн сайтов'})
+ await other.run('/posts',{text:'Интерфейсы и дизайн'})
+ const rec=await visitor.run('/people/'+id+'/matches')
+ assert.ok(rec.matches.some(x=>x.person.id===third))
+ await owner.run('/premium',{plan:'year'})
+ await owner.run('/studio/deposit',{amount:10000})
+ const ad=await owner.run('/posts',{text:'Реклама',paid:true})
+ for(let i=0;i<2;i++)await visitor.run('/posts/'+ad.id+'/click',{})
+ await visitor.run('/people/'+id+'/follow',{})
+ await visitor.run('/posts/'+organic.id+'/like',{})
+ const c=(await owner.run('/studio')).campaigns[0]
+ assert.deepEqual(c.stats,{clicks:2,visitors:1,subscribers:1,likes:[{id:organic.id,title:organic.text,count:1}]})
+ assert.ok(!JSON.stringify(c).includes(peer))
+ await visitor.run('/posts/'+organic.id+'/like',undefined,undefined,200,'DELETE')
+ assert.deepEqual((await owner.run('/studio')).campaigns[0].stats.likes,[])
+ const photo=await (await fetch(root+'/files?purpose=story',{method:'POST',headers:{cookie:owner.cookie,'x-vibex-session':owner.p.sessionId,'content-type':'application/octet-stream','x-file-name':'story.jpeg'},body:img})).json()
+ const layer={fileId:photo.id,x:540,y:960,w:500,h:700,angle:20,brightness:120,saturation:100,contrast:100}
+ const composition=await owner.run('/stories',{fileId:photo.id,base:layer,layers:[layer]})
+ assert.equal(composition.layers[0].angle,20)
+ await owner.run('/stories',{fileId:photo.id,layers:[{...layer,w:-1}]},undefined,400)
+ console.log('Bot visibility and replies, reactions, membership events, article revisions, matches, attribution and story transforms OK')
+}
+
+{
+ const creator=await guest('АвторМэтч'),fan=await guest('Читатель'),stranger=await guest('Профиль')
+ const id=creator.p.profileId,member=fan.p.profileId
+ const topics=['Музыка','Дизайн','Спорт']
+ assert.equal((await fan.run('/me')).chooseInterests,true)
+ await fan.run('/interests',{topics:['Кино','Кино','Спорт'],complete:true},undefined,400)
+ await fan.run('/interests',{topics,goal:'Ищу команду',complete:true})
+ await creator.run('/interests',{topics,goal:'Собираю команду',complete:true})
+ assert.equal((await fan.run('/me')).chooseInterests,false)
+ const match=async()=>(await fan.run('/matches')).items.find(x=>x.person.id===id)
+ assert.equal((await match()).detail.percent,100)
+ assert.match((await match()).detail.reason,/собираю команду/)
+ await creator.run('/interests',{topics,enabled:false})
+ assert.equal(await match(),undefined)
+ await creator.run('/interests',{topics,enabled:true})
+ const block=blocked=>creator.run('/settings',{privacy:{blocked}},undefined,200,'PATCH')
+ const chat=await fan.run('/chats/direct',{userId:id})
+ const gift='/gift/'+chat.id,plan={plan:'month',key:crypto.randomUUID()}
+ await block([member])
+ assert.equal(await match(),undefined)
+ await fan.run(gift,plan,undefined,403)
+ await block([])
+ await creator.run('/membership',{price:29900},undefined,403)
+ const first=await fan.run(gift,plan)
+ assert.deepEqual(await fan.run(gift,plan),first)
+ const later=await fan.run(gift,{...plan,key:crypto.randomUUID()})
+ assert.ok(later.until>first.until)
+ assert.equal((await creator.run('/me')).subscription.until,later.until)
+ const messages='/chats/'+chat.id+'/messages'
+ const msg=(await creator.run(messages)).items[0]
+ assert.equal(msg.gift.until,later.until)
+ for(let i=0;i<2;i++)await creator.run('/messages/'+msg.id+'/reaction',{emoji:'❤️',ensure:true})
+ assert.deepEqual((await creator.run(messages)).items[0].reactions,['❤️'])
+ const room=await creator.run('/groups',{title:'Музыка и дизайн',memberIds:[stranger.p.profileId]})
+ assert.ok(!(await fan.run('/matches')).groups.some(g=>g.id===room.id))
+ await creator.run('/groups/'+room.id+'/manage',{action:'access',value:'open'})
+ assert.ok((await fan.run('/matches')).groups.some(g=>g.id===room.id))
+ const p=await creator.run('/posts',{text:'Проект по дизайну. Материалы подписки'})
+ assert.ok((await fan.run('/matches')).projects.some(project=>project.id===p.id))
+ await creator.run('/posts/'+p.id+'/share',{userIds:[member]})
+ await creator.run('/membership',{price:29900})
+ await fan.run('/people/'+id+'/follow',{})
+ assert.equal((await fan.run('/people/'+id)).locked,true)
+ assert.ok(!(await fan.run('/matches')).projects.some(project=>project.id===p.id))
+ assert.ok(!(await fan.run('/search?q='+encodeURIComponent('Материалы'))).posts.some(post=>post.id===p.id))
+ assert.ok(!(await fan.run('/feed')).items.some(x=>x.id===p.id))
+ assert.equal((await fan.run(messages)).items[0].sharedPost,null)
+ await fan.run('/posts/'+p.id,undefined,undefined,404)
+ const purchase='/membership/'+id
+ await fan.run(purchase,{price:100},undefined,409)
+ await fan.run(purchase,{price:29900})
+ await fan.run(purchase,{price:29900},undefined,409)
+ assert.equal((await fan.run('/posts/'+p.id)).text,p.text)
+ const owner=await creator.run('/people/'+id)
+ assert.equal(owner.members,1)
+ assert.equal(owner.earnings,26910)
+ assert.equal(owner.commission,2990)
+ assert.equal((await fan.run('/people/'+id)).earnings,undefined)
+ await creator.run('/premium',{plan:'cancel'})
+ await stranger.run(purchase,{price:29900},undefined,403)
+ assert.equal((await fan.run('/posts/'+p.id)).text,p.text)
+ await creator.run('/membership',{price:0})
+ assert.equal((await stranger.run('/posts/'+p.id)).text,p.text)
+ console.log('Onboarding, matches, blocking, gifts, quick hearts, profile access and 90/10 accounting OK')
+}

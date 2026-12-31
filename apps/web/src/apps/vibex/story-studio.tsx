@@ -1,8 +1,14 @@
+import {Trash} from "./jelly"
+import {RiDownloadLine,RiGridLine,RiLink} from "@remixicon/react"
+import {Collage} from "./collage"
+import {origin,place} from "./story-layers"
+import type {StoryTransform} from '@voidex/shared'
+import {PremiumOffer} from './icon-choice'
 import {useAdWallet} from "./creator-studio"
 import {Mentions} from "./mentions"
 import {useEffect,useRef,useState,useLayoutEffect,type PointerEvent} from "react"
 import {createPortal} from "react-dom"
-import {RiCameraSwitchLine,RiFlashlightLine,RiImageLine,RiCloseLine,RiPencilLine,RiArrowGoBackLine,RiEraserLine,RiArrowRightLine,RiAlignCenter,RiDeleteBinLine,RiEmotionHappyLine,RiVolumeMuteLine,RiVolumeUpLine,RiContrast2Line,RiArrowUpSLine,RiCheckLine,RiSettings3Line} from "@remixicon/react"
+import {RiCameraSwitchLine,RiFlashlightLine,RiImageLine,RiCloseLine,RiPencilLine,RiArrowGoBackLine,RiEraserLine,RiArrowRightLine,RiAlignCenter,RiEmotionHappyLine,RiVolumeMuteLine,RiVolumeUpLine,RiContrast2Line,RiArrowUpSLine,RiCheckLine,RiSettings3Line} from "@remixicon/react"
 import {useVibexMe,uploadLimit,checkVibexFile,publishStory} from "./data"
 import "./story-studio.css"
 
@@ -36,6 +42,7 @@ function Studio({close}:{close:()=>void}){
 }
 const invalid=(file:File)=>file.size>uploadLimit()?"Превышен лимит загрузки":!file.size||checkVibexFile(file,"story")?"Нужны фото JPG, PNG, WebP или видео MP4, MOV, WebM":""
 function Camera({close,choose}:{close:()=>void;choose:(f:File|"blank")=>void}){
+ const [collage,grid]=useState(false)
  const [front,flip]=useState(false),[video,mode]=useState(false),[ready,setReady]=useState(false)
  const [error,err]=useState(""),[recording,record]=useState(false),[options,settings]=useState(false)
  const [mic,sound]=useState(true),[torch,flash]=useState(false),[light,available]=useState(false)
@@ -142,7 +149,7 @@ function Camera({close,choose}:{close:()=>void;choose:(f:File|"blank")=>void}){
   <div className="st-frame camera">
    <video ref={preview} playsInline muted autoPlay className="st-camera-source" aria-hidden/>
    <canvas ref={screen} width={W} height={H} className="st-media"/>
-   <div className="st-top">
+   {!collage&&<><div className="st-top">
     <button aria-label="Закрыть" onClick={close}><RiCloseLine/></button>
     {recording?<b>● {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</b>:<button disabled={!light} aria-label="Фонарик" aria-pressed={torch} onClick={async()=>{
      try{await (preview.current!.srcObject as MediaStream).getVideoTracks()[0].applyConstraints({advanced:[{torch:!torch} as MediaTrackConstraintSet]});flash(!torch)}catch{err("Фонарик недоступен")}
@@ -153,16 +160,20 @@ function Camera({close,choose}:{close:()=>void;choose:(f:File|"blank")=>void}){
     <button onClick={()=>{sound(!mic);settings(false)}}>{mic?<RiVolumeUpLine/>:<RiVolumeMuteLine/>}Микрофон {mic?"вкл.":"выкл."}</button>
     <button onClick={()=>native.current?.click()}>Камера телефона</button>
    </div>}
+   {!recording&&<button className="collage-launch" onClick={()=>grid(true)}><RiGridLine/>Коллаж</button>}
+
    {!recording&&<button className="blank-story" aria-label="Текстовая история" onClick={()=>choose("blank")}>Aa</button>}
    {error&&<div className="st-error" role="alert">{error}{!ready&&<button onClick={()=>native.current?.click()}>Снять на телефон</button>}</div>}
    <button className="shutter" disabled={!ready} aria-label={recording?"Остановить":video?"Записать видео":"Снять фото"} data-rec={recording} data-video={video}
     onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{clearTimeout(hold.current);if(held.current)stop()}} onContextMenu={e=>e.preventDefault()} onClick={e=>{if(!e.detail)up()}}><i/></button>
+  </>}
+   {collage&&<Collage choose={choose} close={()=>grid(false)}/>}
   </div>
-  <div className="st-foot">
+  {!collage&&<div className="st-foot">
    <button aria-label="Галерея" disabled={recording} onClick={()=>gallery.current?.click()}><RiImageLine/></button>
    <div className="st-modes">{["Фото","Видео"].map((label,i)=><button key={label} disabled={recording} aria-pressed={video===!!i} onClick={()=>mode(!!i)}>{label}</button>)}</div>
    <button aria-label="Сменить камеру" disabled={recording} onClick={()=>flip(!front)}><RiCameraSwitchLine/></button>
-  </div>
+  </div>}
   <input hidden type="file" accept="image/*,video/*" ref={gallery} onChange={e=>{select(e.target.files?.[0]);e.target.value=""}}/>
   <input hidden type="file" accept={video?"video/*":"image/*"} capture={front?"user":"environment"} ref={native} onChange={e=>{select(e.target.files?.[0]);e.target.value=""}}/>
  </>
@@ -173,6 +184,7 @@ const fonts=[["Классика","700","Arial, sans-serif"],["Modern","400","sys
 type Label={id:string;x:number;y:number;size:number;angle:number;align:CanvasTextAlign;color:string;bg:boolean;font:number;text:string}
 type Pt={x:number;y:number}
 type Stroke={points:Pt[];size:number;color:string;brush:number}
+type Piece=StoryTransform&{id:string;file:File;url:string;video:boolean;seconds:number}
 type Rect={x:number;y:number;w:number;h:number;angle:number;id:string}
 const blank=():Label=>({id:crypto.randomUUID(),x:W/2,y:H/2,size:84,angle:0,align:"center",color:"#ffffff",bg:false,font:0,text:""})
 function drawPath(ctx:CanvasRenderingContext,s:Stroke){
@@ -238,7 +250,40 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  const [error,err]=useState(""),[busy,progress]=useState<number|null>(null)
  const publishing=useRef(false)
  const photo=useRef<HTMLImageElement>(null),canvas=useRef<HTMLCanvasElement>(null)
- const rects=useRef<Rect[]>([]),gesture=useRef<{start:Pt;label?:Label;line?:Stroke;moved?:boolean;pointer:number}|null>(null)
+ const rects=useRef<Rect[]>([])
+ const [base,transform]=useState({...origin,id:'base'})
+ const [pieces,layers]=useState<Piece[]>([])
+ const [offer,upsell]=useState(false),[adjust,adjusting]=useState(false)
+ const [guide,guides]=useState({x:false,y:false,bin:false,over:false})
+ const files=useRef<HTMLInputElement>(null),urls=useRef(new Set<string>())
+ const fingers=useRef(new Map<number,Pt>())
+ const gesture=useRef<{start:Pt;item?:Label|Piece|typeof base;line?:Stroke;moved?:boolean;span?:number;angle?:number}|null>(null)
+ useEffect(()=>()=>{urls.current.forEach(u=>URL.revokeObjectURL(u))},[])
+ function unmount(id:string){
+  const item=pieces.find(p=>p.id===id)
+  if(item){URL.revokeObjectURL(item.url);urls.current.delete(item.url);layers(prev=>prev.filter(l=>l.id!==id))}
+  else setLabels(prev=>prev.filter(l=>l.id!==id))
+ }
+ async function add(f?:File){
+  if(!f)return
+  if(invalid(f)||pieces.length>=6){err(invalid(f)||"Можно добавить до 6 слоёв");return}
+  const url=URL.createObjectURL(f);urls.current.add(url)
+  const video=/video/.test(f.type)||/\.(webm|mp4|mov)$/i.test(f.name)
+  try{
+   let ratio=1,seconds=0
+   if(video){
+    const v=document.createElement('video');v.muted=true;v.preload='metadata'
+    await new Promise<void>((resolve,reject)=>{v.onloadedmetadata=()=>resolve();v.onerror=reject;v.src=url})
+    ratio=v.videoWidth/v.videoHeight;seconds=Number.isFinite(v.duration)?v.duration:0
+   }else{const img=new Image();img.src=url;await img.decode();ratio=img.width/img.height}
+   const w=Math.min(W*.54,H*.55*ratio)
+   err('');layers(prev=>[...prev,{...origin,id:crypto.randomUUID(),file:f,video,url,w,h:w/ratio,seconds}].slice(0,6))
+  }catch{err("Не удалось открыть слой");URL.revokeObjectURL(url);urls.current.delete(url)}
+ }
+ function fit(w:number,h:number){
+  const k=Math.max(W/w,H/h)
+  transform({...origin,id:"base",w:w*k,h:h*k});loaded(true)
+ }
  const [dragging,drag]=useState(false)
  const backgrounds=[["#c771ff","#5432df"],["#ff8757","#db2280"],["#167bd4","#26d5b2"],["#25262d","#0b0b0d"]]
  useEffect(()=>{
@@ -256,33 +301,68 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
   const r=e.currentTarget.getBoundingClientRect()
   return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}
  }
+ function points(){
+  const [a,b]=[...fingers.current.values()]
+  return b?{start:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},span:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)}:{start:a,span:0,angle:0}
+ }
  function start(e:PointerEvent<HTMLCanvasElement>){
-  if(busy!==null||!e.isPrimary)return
+  if(busy!==null||draft||adjust||options||fingers.current.size>=2)return
   if(stickers){show(false);return}
-  const p=point(e),id=[...rects.current].reverse().find(r=>hit(r,p))?.id
-  const line=drawing?{points:[p],size,color,brush}:undefined
-  gesture.current={start:p,label:line?undefined:labels.find(l=>l.id===id),line,pointer:e.pointerId}
-  if(line)ink([...strokes,line])
+  const p=point(e)
+  if(drawing&&fingers.current.size)return
   e.currentTarget.setPointerCapture(e.pointerId)
+  fingers.current.set(e.pointerId,p)
+  if(fingers.current.size===2){
+   const g=gesture.current
+   if(g){const id=g.item?.id;gesture.current={...points(),item:labels.find(x=>x.id===id)||pieces.find(x=>x.id===id)||base,moved:true}}
+   return
+  }
+  const id=[...rects.current].reverse().find(r=>hit(r,p))?.id
+  const item=labels.find(l=>l.id===id)||[...pieces].reverse().find(l=>hit(l,p))||base
+  const line=drawing?{points:[p],size,color,brush}:undefined
+  gesture.current={start:p,item,line}
+  if(line)ink([...strokes,line])
  }
  function move(e:PointerEvent<HTMLCanvasElement>){
   const g=gesture.current
-  if(!g||g.pointer!==e.pointerId)return
-  const p=point(e),dx=p.x-g.start.x,dy=p.y-g.start.y
-  if(g.line){
-   g.line.points.push(p)
-   ink(prev=>[...prev])
-  }else if(g.label&&(g.moved||Math.hypot(dx,dy)>12)){
-   g.moved=true;drag(true)
-   const l=g.label
-   setLabels(prev=>prev.map(x=>x.id===l.id?{...x,x:clamp(l.x+dx,30,W-30),y:clamp(l.y+dy,30,H-30)}:x))
+  if(!g||!fingers.current.has(e.pointerId))return
+  fingers.current.set(e.pointerId,point(e))
+  const {start:p,span,angle}=points(),dx=p.x-g.start.x,dy=p.y-g.start.y
+  if(g.line){g.line.points.push(p);ink(prev=>[...prev]);return}
+  const l=g.item
+  if(!l||!g.moved&&Math.hypot(dx,dy)<10)return
+  g.moved=true;drag(true)
+  const scale=g.span?span/g.span:1
+  const turn=g.span?(angle-g.angle!)*180/Math.PI:0
+  const x=clamp(l.x+dx,0,W),y=clamp(l.y+dy,0,H)
+  const sx=Math.abs(x-W/2)<21,sy=Math.abs(y-H/2)<21
+  const bin=l.id!=='base'
+  guides({x:sx,y:sy,bin,over:bin&&Math.abs(p.x-W/2)<125&&p.y>H*.82})
+  const pos={x:sx?W/2:x,y:sy?H/2:y,angle:(l.angle+turn)%360}
+  if('size' in l)setLabels(prev=>prev.map(v=>v.id===l.id?{...v,...pos,size:clamp(l.size*scale,22,500)}:v))
+  else{
+   const k=clamp(scale,60/Math.min(l.w,l.h),12000/Math.max(l.w,l.h))
+   const change={...pos,w:l.w*k,h:l.h*k}
+   if(l.id==='base')transform(prev=>({...prev,...change}))
+   else layers(prev=>prev.map(v=>v.id===l.id?{...v,...change}:v))
   }
  }
  function end(e:PointerEvent<HTMLCanvasElement>){
   const g=gesture.current
-  if(!g||g.pointer!==e.pointerId)return
+  if(!fingers.current.delete(e.pointerId)||!g)return
+  const id=g.item?.id
+  if(fingers.current.size){
+   gesture.current={...points(),moved:true,item:labels.find(l=>l.id===id)||pieces.find(l=>l.id===id)||base}
+   return
+  }
   gesture.current=null;drag(false)
-  if(!g.line&&!g.moved)edit(g.label??blank())
+  if(guide.over&&id&&id!=='base'&&e.type!=='pointercancel')unmount(id)
+  guides({x:false,y:false,bin:false,over:false})
+  if(!g.line&&!g.moved&&e.type!=='pointercancel'){
+   if(g.item&&'size' in g.item)edit(g.item)
+   else if(id==='base')edit(blank())
+   else layers(prev=>[...prev.filter(v=>v.id!==id),...prev.filter(v=>v.id===id)])
+  }
  }
  function update(fields:Partial<Label>){edit(d=>d?{...d,...fields}:d)}
  function finish(remove=false){
@@ -290,50 +370,105 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
   if(remove||draft.text.trim())setLabels(prev=>[...prev.filter(l=>l.id!==draft.id),...remove?[]:[draft]])
   edit(null)
  }
+ async function composePhoto(includeLayers:boolean){
+  const c=surface(),ctx=c.getContext("2d")!
+  function render(img:HTMLImageElement,box:StoryTransform){
+   ctx.save();ctx.translate(box.x,box.y);ctx.rotate(box.angle*Math.PI/180)
+   ctx.filter=place(box)!.filter
+   ctx.drawImage(img,-box.w/2,-box.h/2,box.w,box.h)
+   ctx.restore()
+  }
+  ctx.fillStyle="#141414"
+  if(media==="blank"){
+   const gradient=ctx.createLinearGradient(0,0,0,H)
+   backgrounds[bg].forEach((v,i)=>gradient.addColorStop(i,v))
+   ctx.fillStyle=gradient
+  }
+  ctx.fillRect(0,0,W,H)
+  if(media!=="blank"){
+   const nativeFilter='filter' in ctx
+   render(photo.current!,base)
+   if(!nativeFilter&&(base.saturation!==100||base.brightness!==100||base.contrast!==100)){
+    const pixels=ctx.getImageData(0,0,W,H),d=pixels.data
+    const b=base.brightness/100,k=base.contrast/100,s=base.saturation/100
+    for(let i=0;i<d.length;i+=4){
+     const gray=d[i]*.213+d[i+1]*.715+d[i+2]*.072
+     for(let j=i;j<i+3;j++)d[j]=((gray+(d[j]-gray)*s)*b-127.5)*k+127.5
+    }
+    ctx.putImageData(pixels,0,0)
+   }
+  }
+  if(includeLayers){
+   for(const item of pieces){
+    const img=new Image();img.src=item.url;await img.decode()
+    render(img,item)
+   }
+   ctx.drawImage(canvas.current!,0,0)
+  }
+  return encode(c)
+ }
+ const animated=video||pieces.some(p=>p.video)
+ async function download(){
+  try{
+   const file=await composePhoto(true),href=URL.createObjectURL(file)
+   const a=document.createElement('a');a.download=file.name;a.href=href;a.click()
+   setTimeout(()=>URL.revokeObjectURL(href),5000)
+  }catch{err("Не удалось сохранить фото")}
+ }
  async function post(){
   if(!ready||busy!==null||publishing.current)return
   if(ad&&!wallet.ready){err(wallet.hint);return}
-  if(media==="blank"&&!labels.length&&!strokes.length){edit(blank());return}
+  if(media==="blank"&&!labels.length&&!strokes.length&&!pieces.length){edit(blank());return}
   const href=pro?(link.trim()||caption.match(/https?:\/\/[^\s]+/i)?.[0]||''):''
   if(href){try{if(!['http:','https:'].includes(new URL(href).protocol))throw Error()}catch{err("Укажите ссылку с https://");return}}
   publishing.current=true;err("");progress(0)
   try{
-   let file:File,overlay:File|null=null
-   if(video&&media!=="blank"){
-    file=media
-    if(labels.length||strokes.length)overlay=await encode(canvas.current!,true)
-   }else{
-    const c=surface(),ctx=c.getContext("2d")!
-    if(media==="blank"){
-     const g=ctx.createLinearGradient(0,0,0,H)
-     backgrounds[bg].forEach((v,i)=>g.addColorStop(i,v))
-     ctx.fillStyle=g;ctx.fillRect(0,0,W,H)
-    }else cover(c,photo.current!)
-    ctx.drawImage(canvas.current!,0,0)
-    file=await encode(c)
-   }
-   await publishStory(file,overlay,caption,progress,labels.map(l=>l.text).join(" "),pro?{hours,ad,link:href}:{})
+   const file=video&&media!=="blank"?media:await composePhoto(!animated)
+   const overlay=animated&&(labels.length||strokes.length)?await encode(canvas.current!,true):null
+   await publishStory(file,overlay,caption,progress,labels.map(l=>l.text).join(" "),{...(pro?{hours,ad,link:href}:{}),base:video?base:undefined,clipMs:Math.max(5000,...pieces.map(l=>l.seconds*1000))},
+    animated?pieces.map(({id,url,video,seconds,...layer})=>layer):[])
    close()
   }catch{publishing.current=false;err("Не получилось опубликовать. Проверьте соединение и повторите.");progress(null)}
  }
  const failure=()=>err("Не удаётся открыть файл. Попробуйте другой формат.")
  return <>
   <div className="st-frame" style={{background:media==="blank"?"linear-gradient("+backgrounds[bg].join(",")+")":"#141414"}}>
-   {url&&(video?<video className="st-media" src={url} muted={muted} playsInline autoPlay loop onLoadedMetadata={()=>loaded(true)} onError={failure}/>:<img className="st-media" ref={photo} alt="" src={url} onLoad={()=>loaded(true)} onError={failure}/>)}
-   <canvas className="st-media" ref={canvas} width={W} height={H} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={()=>{gesture.current=null;drag(false)}}/>
-   {error&&<div className="st-error" role="alert">{error}</div>}
+   {url&&(video?<video style={place(base)} className="st-media st-media-layer" src={url} muted={muted} playsInline autoPlay loop onLoadedMetadata={e=>fit(e.currentTarget.videoWidth,e.currentTarget.videoHeight)} onError={failure}/>:<img style={place(base)} className="st-media st-media-layer" ref={photo} alt="" src={url} onLoad={e=>fit(e.currentTarget.naturalWidth,e.currentTarget.naturalHeight)} onError={failure}/>)}
+   {pieces.map(p=>p.video?<video key={p.id} className="st-media-layer" src={p.url} muted playsInline autoPlay loop style={place(p)}/>:<img key={p.id} className="st-media-layer" alt="" src={p.url} style={place(p)}/>)}
+   <input type="file" hidden accept="image/*,video/*" ref={files} onChange={e=>{add(e.target.files?.[0]);e.target.value=""}}/>
+   <canvas className="st-media" ref={canvas} width={W} height={H} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}/>
+   {guide.x&&<i className="guide inset-y-0 left-1/2 w-px"/>}
+   {guide.y&&<i className="guide inset-x-0 top-1/2 h-px"/>}
+   {guide.bin&&<i className="st-bin" data-over={guide.over}><Trash/></i>}
+   {offer&&<PremiumOffer link close={()=>upsell(false)}/>}
+   {adjust&&<div className="st-adjust">
+    {([['brightness','Яркость'],['contrast','Контраст'],['saturation','Насыщенность']] as const).map(([k,title])=><label key={k}>{title}
+    <input type="range" min="0" max="200" value={base[k]} onChange={e=>transform({...base,[k]:+e.target.value})}/></label>)}
+    <label>Масштаб<input type="range" min={120} max={Math.max(4800,base.w)} value={base.w} onChange={e=>transform({...base,w:+e.target.value,h:base.h*+e.target.value/base.w})}/></label>
+    <div className="flex justify-between"><button onClick={()=>transform({...origin,id:'base',w:Math.max(W,H*base.w/base.h),h:Math.max(H,W*base.h/base.w)})}>Сбросить</button><button onClick={()=>adjusting(false)}>Готово</button></div>
+   </div>}
+   {error&&<div className="st-error" role="alert" onClick={()=>err("")}>{error} ×</div>}
    {busy===null&&!draft&&!drawing&&!dragging&&<>
     <button className="st-close" aria-label="Назад" onClick={back}><RiCloseLine/></button>
+    {!animated&&<button className="st-close" style={{top:60}} onClick={download} aria-label="Сохранить фото"><RiDownloadLine/></button>}
     <div className="st-tools" data-mini={collapsed}>
      <button onClick={()=>edit(blank())}><span>Текст</span><b>Aa</b></button>
      <button onClick={()=>show(!stickers)}><span>Стикеры</span><RiEmotionHappyLine/></button>
+     <button onClick={()=>{show(false);files.current?.click()}}><span>Фото или видео</span><RiImageLine/></button>
+     <button onClick={()=>{show(false);pro?tune(true):upsell(true)}}><span>Ссылка</span><RiLink/></button>
+     {media!=="blank"&&<button onClick={()=>{show(false);adjusting(true)}}><span>Настроить</span><RiContrast2Line/></button>}
      {video&&<button onClick={()=>mute(!muted)}><span>Звук превью</span>{muted?<RiVolumeMuteLine/>:<RiVolumeUpLine/>}</button>}
      {media==="blank"&&<button onClick={()=>background((bg+1)%backgrounds.length)}><span>Фон</span><RiContrast2Line/></button>}
      <button onClick={()=>edit({...blank(),text:"@"})}><span>Упомянуть</span><b>@</b></button>
      <button onClick={()=>{show(false);draw(true)}}><span>Рисовать</span><RiPencilLine/></button>
      <button aria-label="Подписи инструментов" onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
     </div>
-    {stickers&&<div className="st-stickers">{["❤️","🔥","✨","👏","🥹","😎","🥳","💜","🫶","😂","👀","💯"].map(text=><button key={text} onClick={()=>{setLabels([...labels,{...blank(),size:168,text}]);show(false)}}>{text}</button>)}</div>}
+    {stickers&&<div className="st-scrim" onClick={()=>show(false)}>
+     <section role="dialog" aria-label="Стикеры" className="st-stickers" onClick={e=>e.stopPropagation()}>
+     <header>Стикеры<button aria-label="Закрыть стикеры" onClick={()=>show(false)}><RiCloseLine/></button></header>
+     <div className="st-shortcuts"><button className="col-span-2" style={{fontSize:14}} onClick={()=>{show(false);edit({...blank(),text:"📍 ",bg:true})}}>📍 Место</button>
+    <button className="col-span-2" style={{fontSize:14}} onClick={()=>{show(false);setLabels([...labels,{...blank(),text:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}),bg:true}])}}>🕓 Время</button></div>
+    <div className="st-emojis">{["❤️","🔥","✨","👏","🥹","😎","🥳","💜","🫶","😂","👀","💯","🍓","😇","🤩","🦋","⚡","🌙","🤍","🌸","🤗","😱","🚀","🎁","☀️","🍀","🐾","🌊","💫","🎉"].map(text=><button key={text} onClick={()=>{setLabels([...labels,{...blank(),size:168,text}]);show(false)}}>{text}</button>)}</div></section></div>}
     {pro&&options&&<div className="story-options">
      <label>Время показа<select aria-label="Время показа" value={hours} onChange={e=>duration(+e.target.value)}>{Array.from({length:43},(_,i)=>i+6).map(h=><option key={h} value={h}>{h} ч</option>)}</select></label>
      <input type="url" maxLength={2000} placeholder="Ссылка https://…" value={link} onChange={e=>setLink(e.target.value)}/>
@@ -346,9 +481,10 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
    {drawing&&<>
     <div className="st-top">
      <button aria-label="Отменить штрих" disabled={!strokes.length} onClick={()=>ink(strokes.slice(0,-1))}><RiArrowGoBackLine/></button>
+     <button disabled={!strokes.length} onClick={()=>ink([])}>Очистить всё</button>
      <button className="st-done" onClick={()=>draw(false)}>Готово</button>
     </div>
-    <input className="st-range" aria-label="Размер кисти" type="range" min={3} max={96} value={size} onChange={e=>resize(+e.target.value)}/>
+    <SizeSlider name="Размер кисти" min={3} max={96} value={size} change={resize}/>
     <div className="ink-tray">
      <div className="st-row">{["Перо","Маркер","Неон",<RiEraserLine/>].map((v,i)=><button key={i} aria-label={i===3?"Ластик":String(v)} aria-pressed={brush===i} onClick={()=>pen(i)}>{v}</button>)}</div>
      <Colors color={color} set={paint}/>
@@ -363,8 +499,32 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
   </div>
  </>
 }
+function SizeSlider({name,min,max,value,change}:{name:string;min:number;max:number;value:number;change:(n:number)=>void}){
+ const [active,set]=useState(false)
+ function move(e:PointerEvent<HTMLDivElement>){
+  const r=e.currentTarget.getBoundingClientRect()
+  change(Math.round(min+(max-min)*clamp((r.bottom-15-e.clientY)/(r.height-30),0,1)))
+ }
+ return <div className="st-scale" role="slider" tabIndex={0} aria-label={name} aria-orientation="vertical"
+  aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} data-active={active}
+  onKeyDown={e=>{
+   const next=({Home:min,End:max,ArrowUp:value+1,ArrowDown:value-1,ArrowRight:value+1,ArrowLeft:value-1} as Record<string,number>)[e.key]
+   if(next!=null){e.preventDefault();change(clamp(next,min,max))}
+  }}
+  onPointerDown={e=>{
+   if(!e.isPrimary)return
+   e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);set(true);move(e)
+  }}
+  onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
+  onLostPointerCapture={()=>set(false)}>
+  <div><svg width="22" height="100%" viewBox="0 0 22 200" preserveAspectRatio="none">
+   <path d="M1 10Q1 0 11 0T21 10L12.5 198Q11 202 9.5 198Z" fill="white" opacity=".48"/>
+  </svg><i style={{top:100*(max-value)/(max-min)+'%'}}/></div>
+ </div>
+}
 function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial<Label>)=>void;finish:(remove?:boolean)=>void;cancel:()=>void}){
  const [tab,select]=useState("Шрифт")
+ const maxSize=useRef(Math.max(240,d.size))
  const [,weight,fontFamily]=fonts[d.font]
  const el=useRef<HTMLTextAreaElement>(null)
  useLayoutEffect(()=>{
@@ -382,10 +542,10 @@ function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial
  return <div className="st-write" onPointerDown={e=>{if((e.target as Element).closest("button"))e.preventDefault()}}>
   <div className="st-top">
    <button onClick={cancel} aria-label="Отмена"><RiCloseLine/></button>
-   <button aria-label="Удалить надпись" onClick={()=>finish(true)}><RiDeleteBinLine/></button>
-   <button className="st-done" onClick={()=>finish()}>Готово</button>
+   <button aria-label="Удалить надпись" onClick={()=>finish(true)}><Trash/></button>
+   <button className="st-done" aria-label="Готово" onClick={()=>finish()}><RiCheckLine/></button>
   </div>
-  <input className="st-range" aria-label="Размер шрифта" type="range" min={36} max={190} value={d.size} onChange={e=>update({size:+e.target.value})}/>
+  <SizeSlider name="Размер шрифта" min={22} max={maxSize.current} value={d.size} change={size=>update({size})}/>
   <Mentions field="label" value={d.text} change={text=>update({text})} bottom={145}/><textarea data-mention="label" ref={el} aria-label="Текст истории" maxLength={260} rows={Math.min(4,d.text.split("\n").length+Math.floor(d.text.length*d.size/1750))} value={d.text} onChange={e=>update({text:e.target.value})}
    style={{fontFamily,fontSize:d.size/10.8+"cqw",fontStyle:weight.includes("italic")?"italic":"normal",fontWeight:weight.includes("bold")?700:weight==="italic"?400:weight,textAlign:d.align as any,color:d.color,background:d.bg?(d.color==="#18181b"?"white":"#15151bca"):"transparent"}}/>
   <div className="st-text-settings">

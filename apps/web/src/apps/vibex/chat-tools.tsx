@@ -1,3 +1,4 @@
+import {Plan,Tick} from "./jelly"
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Sheet,toast} from '@/ui/overlays'
@@ -67,11 +68,14 @@ export function TaskList({msg}:{msg:VibexMessageDto}){
    await queryClient.invalidateQueries({queryKey:vk.messages(msg.conversationId)})
   }catch{toast({title:'Не удалось обновить задачу',tone:'danger'})}finally{wait(false)}
  }
+ const tasks=msg.tasks!,done=tasks.filter(t=>t.done).length
  return <div className="px-3 pb-2 pt-3 text-text [overflow-wrap:anywhere]" onClick={e=>e.stopPropagation()}>
-  <strong>{msg.text}</strong>
-  {msg.tasks!.map((t,i)=><label key={i} className="flex items-center gap-2 py-2 text-[15px]">
-   <input type="checkbox" checked={t.done} disabled={busy} className="size-5 shrink-0 accent-primary" onChange={()=>toggle(i,!t.done)}/><span className={t.done?'line-through opacity-55':''}>{t.text}</span>
-  </label>)}
-  <small className="text-text-secondary">Выполнено {msg.tasks!.filter(t=>t.done).length} из {msg.tasks!.length}</small>
+  <div className="flex items-center gap-2"><Plan/><strong className="flex-1">{msg.text}</strong>
+   <small className="task-count" aria-live="polite" key={done}>{done}/{tasks.length}</small></div>
+  <div className="task-track"><i style={{width:100*done/tasks.length+'%'}}/></div>
+  {tasks.map((t,i)=><button key={i} className="task-step" aria-pressed={t.done} disabled={busy} onClick={()=>toggle(i,!t.done)}>
+   {t.done?<Tick/>:<i/>}<span className={t.done?'line-through':''}>{t.text}</span>
+  </button>)}
+  {done===tasks.length&&<small className="text-emerald-500">Все задачи выполнены</small>}
  </div>
 }
