@@ -1,3 +1,6 @@
+import {Membership} from "./subscriptions"
+import {useChats} from "./data"
+import {RiGiftFill,RiVipCrownLine} from "@remixicon/react"
 
 import {RiEqualizerLine} from "@remixicon/react"
 import {useVibex as useOptions} from "./store"
@@ -53,7 +56,9 @@ export function VibexSettingsScreen() {
     ["privacy",t("vibex.settings.privacy"),RiLockLine,"#8d90a4"],
     ["media",t("vibex.settings.media"),RiImageLine,"#4799ef"],
     ["archive","Архив историй",RiArchiveLine,"#8761db"],
-    ["info","Информация",RiInformationLine,"#737787"]
+    ["info","Информация",RiInformationLine,"#737787"],
+    ["paid","Платный профиль",RiVipCrownLine,"#8754eb"],
+    ["gift","Подарить подарок",RiGiftFill,"#7224f5"]
   ] as const;
   const row=([id,title,Icon,color]:typeof sections[number])=>(
     <button key={id} onClick={()=>id==="interests"?choose(true):id==="archive"?showArchive(true):select(id)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-secondary">
@@ -71,12 +76,15 @@ export function VibexSettingsScreen() {
         <p className="text-sm text-text-secondary">@{me.data!.person.handle}</p>
       </div>
       <section className="overflow-hidden rounded-3xl bg-surface">{row(sections[0])}</section>
-      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(1).map(row)}</section></>:
+      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(1,-2).map(row)}</section>
+      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(-2).map(row)}</section></>:
       <div className="relative flex min-h-12 items-center justify-center">
         <button className="absolute left-0 grid size-11 place-items-center rounded-full bg-surface shadow-sm" aria-label="Назад" onClick={()=>select(page==="about"?"info":"")}><RiArrowLeftSLine/></button>
         <h2 className="mx-12 text-center font-semibold">{page==="about"?"О вашем профиле":sections.find(x=>x[0]===page)?.[1]}</h2>
       </div>}
       <StoryArchive open={archive} onClose={()=>showArchive(false)}/>
+      {page==="paid"&&<PaidSettings uid={me.data!.person.id}/>}
+      {page==="gift"&&<GiftRecipients uid={me.data!.person.id}/>}
       {page==="info"&&<section className="rounded-3xl bg-surface px-4 [&_.legal]:m-0">
         <button className="flex min-h-14 w-full items-center justify-between" onClick={()=>select("about")}>О вашем профиле<RiArrowRightSLine/></button>
         <Legal settings/>
@@ -232,4 +240,34 @@ function BlockedRow({ id, onUnblock }: { id: string; onUnblock: () => void }) {
       </button>
     </div>
   );
+}
+
+function PaidSettings({uid}:{uid:string}){
+  const profile=useProfile(uid)
+  if(profile.isError)return <button onClick={()=>profile.refetch()}>Не удалось загрузить профиль. Повторить</button>
+  return profile.data?.me?<Membership profile={profile.data}/>:<p>Загрузка…</p>
+}
+
+function GiftRecipients({uid}:{uid:string}){
+  const chats=useChats()
+  const [query,setQuery]=useState("")
+  const gift=useOptions(s=>s.showGift)
+  if(chats.isError)return <button onClick={()=>chats.refetch()}>Не удалось загрузить чаты. Повторить</button>
+  if(!chats.data)return <p>Загрузка…</p>
+  const recipients=chats.data.filter(c=>c.kind==="direct"&&c.peer&&!c.peer.bot&&!c.blocked&&c.peer.id!==uid&&c.lastMessage)
+  const matches=recipients.filter(({peer})=>(peer!.name+" @"+peer!.handle).toLowerCase().includes(query.trim().toLowerCase()))
+  return <>
+    <input type="search" aria-label="Поиск собеседника" placeholder="Имя или @ник" className="w-full rounded-2xl bg-surface px-4 py-3" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">
+      {matches.map(c=>{
+        const p=c.peer!
+        return <button key={c.id} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-secondary" onClick={()=>gift({id:c.id,name:p.name})}>
+          <Avatar name={p.name} userId={p.id} version={p.avatarVersion} size={44}/>
+          <span className="min-w-0 flex-1"><strong className="block truncate">{p.name}</strong><small className="block truncate text-text-secondary">@{p.handle}</small></span>
+          <RiArrowRightSLine className="size-5 text-text-tertiary"/>
+        </button>
+      })}
+      {!matches.length&&<p className="p-5 text-center text-text-secondary">{recipients.length?"Никого не нашли":"Здесь появятся собеседники из личных чатов"}</p>}
+    </section>
+  </>
 }

@@ -1,10 +1,9 @@
+import {updateTask} from "./message-updates"
 import {Plan,Tick} from "./jelly"
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Sheet,toast} from '@/ui/overlays'
 import {api} from '@/lib/api'
-import {queryClient} from '@/lib/query'
-import {vk} from './data'
 import {RiAddLine,RiPencilLine,RiCloseLine} from '@remixicon/react'
 import type {VibexMessageDto} from '@voidex/shared'
 
@@ -60,22 +59,15 @@ export function TaskEditor({send,close}:{send:(text:string,tasks:string[])=>Prom
  </Sheet>
 }
 export function TaskList({msg}:{msg:VibexMessageDto}){
- const [busy,wait]=useState(false)
- async function toggle(index:number,done:boolean){
-  wait(true)
-  try{
-   await api.post('/api/vibex/chats/'+msg.conversationId+'/tasks/'+msg.id,{index,done})
-   await queryClient.invalidateQueries({queryKey:vk.messages(msg.conversationId)})
-  }catch{toast({title:'Не удалось обновить задачу',tone:'danger'})}finally{wait(false)}
- }
+ const toggle=(index:number,done:boolean)=>updateTask(msg,index,done)
  const tasks=msg.tasks!,done=tasks.filter(t=>t.done).length
  return <div className="px-3 pb-2 pt-3 text-text [overflow-wrap:anywhere]" onClick={e=>e.stopPropagation()}>
   <div className="flex items-center gap-2"><Plan/><strong className="flex-1">{msg.text}</strong>
    <small className="task-count" aria-live="polite" key={done}>{done}/{tasks.length}</small></div>
   <div className="task-track"><i style={{width:100*done/tasks.length+'%'}}/></div>
-  {tasks.map((t,i)=><button key={i} className="task-step" aria-pressed={t.done} disabled={busy} onClick={()=>toggle(i,!t.done)}>
+  {tasks.map((t,i)=><button key={i} className="task-step" aria-pressed={t.done} onClick={()=>toggle(i,!t.done)}>
    {t.done?<Tick/>:<i/>}<span className={t.done?'line-through':''}>{t.text}</span>
   </button>)}
-  {done===tasks.length&&<small className="text-emerald-500">Все задачи выполнены</small>}
+  {done===tasks.length&&<small className="text-primary">Все задачи выполнены</small>}
  </div>
 }

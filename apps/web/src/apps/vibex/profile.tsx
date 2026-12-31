@@ -825,7 +825,7 @@ export function PersonPage({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3" data-testid="person-page">
       {profile.data ? <ProfileHeader profile={profile.data} onEdit={() => setEditing(true)} /> : <Skeleton className="h-[300px] rounded-[28px]" />}
-      {profile.data&&<Membership key={profile.data.person.id} profile={profile.data}/>}
+      {profile.data&&!profile.data.me&&<Membership key={profile.data.person.id} profile={profile.data}/>}
       {visit&&<Recommendations id={visit}/>}
       {!profile.data?.locked&&<>
       <ProfileTabs tab={tab} onTab={setTab} />

@@ -46,13 +46,13 @@
 .match-jelly{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:none;pointer-events:none}
 .match-jelly>span,.match-jelly>span svg{width:100%!important;height:100%!important;overflow:visible}
 .task-track{height:6px;border-radius:10px;background:color-mix(in srgb,currentColor 8%,transparent);overflow:hidden;margin:10px 0}
-.task-track i{display:block;background:#22c68e;border-radius:inherit;height:100%;transition:width .46s cubic-bezier(.22,1.45,.3,1)}
+.task-track i{display:block;background:#7224f5;border-radius:inherit;height:100%;transition:width .2s cubic-bezier(.22,1.45,.3,1)}
 .task-step{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:6px 0;text-align:left;transition:scale .36s cubic-bezier(.22,1.56,.3,1)}
 .task-step:active{scale:.95 .89;transition-duration:.085s}
 .task-step>i{flex:none;width:19px;height:19px;border-radius:50%;border:2px solid var(--text-tertiary,#999)}
 .task-step[aria-pressed=true]{color:var(--text-secondary)}
-.task-step .match-jelly{color:#22c68e}
-.task-step .match-jelly,.task-count{animation:task-pop .46s both}
+.task-step .match-jelly{color:#7224f5}
+.task-step .match-jelly,.task-count{animation:task-pop .2s both}
 @keyframes task-pop{0%{opacity:0;filter:blur(3px);scale:.89 .72;translate:0 5px}45%{scale:1.025 1.065;translate:0 -1px}73%{scale:.99 .98}}
 @keyframes perk-light{0%,84%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
 .perk-art .perk-grip{left:50%;top:0;transform:translateX(-50%);width:48%;height:48px;background:none;touch-action:none;cursor:grab}
@@ -66,11 +66,11 @@
 .perk-shade .perk-cta{position:sticky;bottom:12px;box-shadow:0 0 0 9px var(--surface)}
 @media(prefers-reduced-motion:reduce){.perk-shade .perk-cta:after,.task-step .match-jelly,.task-count{animation:none}}
 [data-testid=message]{touch-action:manipulation}
-[data-testid=message]:has(.reaction-badge){margin-bottom:29px}
-[data-testid=message] .reaction-badge{display:flex;position:absolute;bottom:-26px;max-width:78%;overflow:auto;pointer-events:auto;scrollbar-width:none;gap:2px;padding:2px;border-radius:22px}
-[data-testid=message] .reaction-badge button{height:31px;flex:none;padding:0 10px;font-weight:600;font-size:14px}
+[data-testid=message]:has(.reaction-badge){margin-bottom:24px}
+[data-testid=message] .reaction-badge{display:flex;position:absolute;bottom:-21px;max-width:78%;overflow:auto;pointer-events:auto;scrollbar-width:none;gap:2px;padding:2px;border-radius:22px}
+[data-testid=message] .reaction-badge button{height:26px;flex:none;padding:0 7px;font-weight:600;font-size:12px}
 [data-testid=message] .reaction-badge button[aria-pressed=true]{background:var(--primary);color:white}
-.reaction-badge .emoji-pop,.reaction-badge .match-sticker{font-size:21px;line-height:1}
+.reaction-badge .emoji-pop,.reaction-badge .match-sticker{font-size:18px;line-height:1}
 [data-testid=message-menu-layer] .reaction-strip{width:min(384px,calc(100% - 20px));padding:4px;border-radius:30px}
 [data-testid=message-menu-layer] .reaction-strip button{font-size:clamp(24px,6.8vw,29px);height:46px;min-width:0;width:12.5%;line-height:1.1}
 [data-testid=message-menu-layer] .reaction-strip[data-open=true]{grid-template-columns:repeat(8,minmax(0,1fr));max-height:min(278px,44dvh);padding:7px 4px}
@@ -79,3 +79,9 @@
 .heart-burst{position:absolute;font-size:44px;pointer-events:none;z-index:4;margin:0 12px;animation:heart-burst .78s both}
 @keyframes heart-burst{0%{transform:scale(.15);opacity:0}32%{opacity:1;transform:scale(1.35) rotate(-12deg)}60%{transform:scale(.98);opacity:1}100%{transform:translateY(-42px) scale(.65);opacity:0}}
 @media(prefers-reduced-motion:reduce){.heart-burst{display:none}}
+
+.match-bin svg>g>g:last-child{transform-origin:8px -6px;transition:transform 105ms ease-out}
+.match-bin:is([data-open=true],[data-tap=true]) svg>g>g:last-child,
+button:active .match-bin svg>g>g:last-child{transform:translateY(-2px) rotate(31deg)}
+@media(prefers-reduced-motion:reduce){.match-bin svg>g>g:last-child{transition:none}}
+.task-step,.reaction-badge button,.reaction-strip button{touch-action:manipulation}

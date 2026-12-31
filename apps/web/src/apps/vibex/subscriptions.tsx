@@ -33,7 +33,7 @@ function GiftSheet({id,name}:{id:string;name:string}){
   <section className="mx-panel text-center" role="dialog" aria-label="Подарить Premium" aria-modal="true" onClick={e=>e.stopPropagation()}>
    <button className="mx-x" disabled={busy} aria-label="Закрыть" onClick={()=>close(null)}><RiCloseLine/></button>
    <div className="mx-scroll">
-    <span className="text-primary"><Gift size={72}/></span>
+    <span className="text-primary"><Gift repeat={5000} size={72}/></span>
     <h2 className="my-3 text-2xl font-bold">Подарить Premium</h2>
     <strong className="block truncate">{name}</strong>
     <p className="my-4 text-sm text-text-secondary">Подарок появится в чате. Если Premium уже есть, срок подписки продлится.</p>
@@ -75,7 +75,7 @@ export function Membership({profile:p}:{profile:VibexProfileDto}){
   </>:<p>Автор приостановил продажу подписок.</p>)}
   {alert}
  </section>
- return <details className="mx-payment">
+ return <details open className="mx-payment">
   <summary><RiVipCrownLine size={21} className="text-primary"/>Платный профиль <small>{p.price?rub(p.price)+'/мес.':'Настроить'}</small></summary>
   <p>Подписка закрывает все обычные посты и статьи, включая опубликованные ранее. Истории и рекламные посты остаются открытыми. Демо без реальных платежей.</p>
   {p.person.premium?<><label>Цена за месяц, ₽

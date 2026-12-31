@@ -1,3 +1,4 @@
+import {useMessageUpdates} from "./message-updates"
 import {Gift,Trash} from "./jelly"
 import {LocationPicker,LocationCard,useBroadcast} from "./maps"
 import {useQuickHeart,Badges} from "./reactions"
@@ -607,7 +608,7 @@ interface BubbleActions {
 }
 
 function Bubble({
-  msg,
+  msg:original,
   peerReadAt,
   tail,
   nameOf,
@@ -622,6 +623,7 @@ function Bubble({
   author?: string | null;
   actions: BubbleActions;
 }) {
+  const msg=useMessageUpdates(original)
   const t = useT();
   const lang = useLanguage();
   const [viewer, setViewer] = useState<number | null>(null);

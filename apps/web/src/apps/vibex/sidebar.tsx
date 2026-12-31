@@ -122,10 +122,10 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
             onClick={() => setAccounts(true)}
             aria-label={t("vibex.accounts.open")}
             title={t("vibex.accounts.open")}
-            className="flex size-11 items-center justify-center rounded-full border border-border bg-surface text-text shadow-tile transition hover:bg-surface-hover"
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black"
             data-testid="vibex-accounts-open"
           >
-            <svg aria-hidden className="size-[26px] text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="8" r="4.5"/><path d="M2 21v-1a8 6 0 0 1 16 0v1H2ZM20 2v6m-3-3h6"/></svg>
+            <AccountPlusIcon className="size-6" />
           </button>
         ) : (
           <button
@@ -169,7 +169,7 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
             className={cx("relative flex h-12 items-center rounded-[14px] text-left text-[15.5px] font-medium text-text transition hover:bg-surface-hover", collapsed ? "justify-center" : "gap-3 px-3")}
             data-testid="vibex-accounts-open"
           >
-            <AccountPlusIcon className="size-[22px] shrink-0 text-text-secondary" />
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black"><AccountPlusIcon className="size-6"/></span>
             {!collapsed && <span className="flex-1 truncate">{t("vibex.accounts.open")}</span>}
           </button>
         )}

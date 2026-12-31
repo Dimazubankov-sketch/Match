@@ -1,3 +1,4 @@
+import {RiEqualizerLine} from "@remixicon/react"
 import {ReceivePoint} from "./maps"
 import {InterestHost,MatchList} from "./matches"
 import {GiftHost} from "./subscriptions"
@@ -269,7 +270,7 @@ function Feed({ switcher = true }: { switcher?: boolean }) {
   return (
     <div ref={container} className="relative flex flex-col gap-3" data-testid="vibex-feed" data-mode={mode} style={{paddingTop:loading?48:pull,transition:pull?"none":"padding .25s"}}>
       {(loading||pull>0)&&<div className="absolute inset-x-0 top-0 grid place-items-center overflow-hidden text-sm text-primary" style={{height:loading?48:pull}}><svg aria-label="Обновление ленты" viewBox="0 0 28 28" width="25" height="25" className={loading?"animate-spin":""} style={{transform:loading?undefined:"rotate("+pull*5+"deg)",opacity:loading?1:Math.min(1,pull/52)}}>{Array.from({length:10},(_,i)=><path key={i} d="M14 3V8" stroke="#84858e" strokeWidth="3" strokeLinecap="round" transform={"rotate("+i*36+" 14 14)"} opacity={.16+.09*i}/>)}</svg></div>}
-      {switcher && <FeedModeSwitch className="mx-auto w-full max-w-[320px]" />}
+      {switcher && <div className="flex items-center justify-center gap-2"><FeedModeSwitch className="min-w-0 flex-1 max-w-[320px]" /><FeedInterests/></div>}
       <ComposerPrompt />
       {mode==="recommended"&&<MatchList feed/>}
       <PostList key={mode} query={feed} empty={mode === "following" ? <FollowingEmpty /> : <FeedEmpty />} />
@@ -559,7 +560,7 @@ function MobileVibex() {
         {section === "feed" && (
           // Update 6 · D3: no «Главная» title: the feed switch takes the middle of the header (one row, no empty bar).
           <motion.div className="vx-feed-top absolute inset-x-0 top-0 z-[15]" style={{ y: feedTop.y, opacity: feedTop.opacity }} data-testid="feed-top">
-            <VibexHeader action={<VibexGlyph className="size-10 shrink-0" />} center={<FeedModeSwitch className="w-[256px] max-w-full" />} />
+            <VibexHeader action={<FeedInterests/>} center={<FeedModeSwitch className="w-[256px] max-w-full" />} />
           </motion.div>
         )}
 
@@ -660,4 +661,9 @@ function SlidePage({ children, onBack, z }: { children: ReactNode; onBack: () =>
       {children}
     </motion.div>
   );
+}
+
+function FeedInterests(){
+  const edit=useVibex(s=>s.showInterests)
+  return <button type="button" aria-label="Интересы" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black" onClick={()=>edit(true)}><RiEqualizerLine size={21}/></button>
 }

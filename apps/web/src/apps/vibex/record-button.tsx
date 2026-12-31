@@ -21,7 +21,7 @@ import { formatDuration, recordingSupported, useRecorder, type RecordKind, type 
  *   idle ──press──▶ holding ──(held 220 ms)──▶ recording
  *     ▲               │ released early: a tap → microphone ↔ video circle
  *     │               ▼
- *     │   recording ──slide left──▶ cancel-zone ──(far / release)──▶ cancelled
+ *     │   recording ──slide left──▶ cancel-zone ──(release)──▶ cancelled
  *     │       │ ──slide up────▶ lock-zone ──(far / release)──▶ locked
  *     │       │ released: the recording is sent
  *     │   locked: hands free — Cancel, Send (video: switch camera)
@@ -36,7 +36,6 @@ export type RecState = "idle" | "holding" | "recording" | "cancel-zone" | "lock-
 const HOLD_MS = 220;
 /** Slide distances (px). */
 const CANCEL_HINT = 50;
-const CANCEL_AT = 130;
 const LOCK_HINT = 36;
 const LOCK_AT = 96;
 /** Shorter than this is a slip of the finger, not a message. */
@@ -164,10 +163,6 @@ export function RecordButton({
     // One direction at a time: whichever is clearly larger.
     const horizontal = -dx > -dy;
     setDrag(horizontal ? { x: dx, y: 0 } : { x: 0, y: dy });
-    if (horizontal && -dx >= CANCEL_AT) {
-      press.current = null;
-      return cancel();
-    }
     if (!horizontal && -dy >= LOCK_AT) {
       press.current = null;
       setDrag({ x: 0, y: 0 });
@@ -340,6 +335,7 @@ function RecordingBar({
 }) {
   const t = useT();
   const locked = state === "locked";
+  const [overBin,setOverBin]=useState(false)
   const bars = levels.slice(-32);
   if (kind === "circle" && locked) {
     return (
@@ -359,9 +355,9 @@ function RecordingBar({
   }
   return (
     <div className={cx("vx-glass-strong absolute inset-0 z-10 flex items-center gap-2 rounded-[26px] py-1.5 pl-2 pr-14", !locked && "pointer-events-none")} data-testid="voice-recording" data-state={state} data-kind={kind}>
-      {locked && (
-        <button type="button" onClick={onCancel} aria-label={t("vibex.voice.cancel")} className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full text-danger hover:bg-danger-soft" data-testid="voice-cancel">
-          <Trash className="size-5" />
+      {(locked || kind==="voice") && (
+        <button onPointerEnter={e=>setOverBin(e.pointerType==="mouse")} onPointerLeave={()=>setOverBin(false)} type="button" onClick={onCancel} aria-label={t("vibex.voice.cancel")} className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full text-danger hover:bg-danger-soft" data-testid="voice-cancel">
+          <Trash open={state==="cancel-zone" || (locked && overBin)} className="size-5" />
         </button>
       )}
       <span className="ml-1 size-2.5 shrink-0 animate-pulse rounded-full bg-danger" aria-hidden />

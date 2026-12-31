@@ -1034,7 +1034,8 @@ async function api(s,path,method,h,q,b,browser,answers,vault){
    if(limited(c))fail(403)
    if(!['match',...'🔥👍👏😂😮😢😍😁🤩🤯🤔😱🤬🥰🥳😎🤝🙏💯🎉😴🤣🤗🤨🙈😇😏💋🤓🤪🫡🥹🫶👌👎🤡💔💜✨⚡🍓🏆🤷🕊🐳🌚🍾💅🗿👀😐😈😨🥱🤮🆒🍌💩🎄🎁💘😘🤷😅😡🥲👋😬🤭🫠','❤️','❤️‍🔥','☃️','🤷‍♀️'].includes(b.emoji))fail(400)
    m.reactions??={}
-   if(!b.ensure&&m.reactions[me]===b.emoji)delete m.reactions[me]
+   if(b.remove){if(m.reactions[me]===b.emoji)delete m.reactions[me]}
+   else if(!b.ensure&&m.reactions[me]===b.emoji)delete m.reactions[me]
    else m.reactions[me]=b.emoji
    return ok
   }

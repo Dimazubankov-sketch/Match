@@ -126,10 +126,11 @@ export function MatchList({feed=false,q=''}:{feed?:boolean;q?:string}){
  const found=category==='Проекты'?data?.projects:category==='Сообщества'?data?.groups:null
  const other=found?.filter(row=>[row.title,row.author,...row.tags].join(' ').toLowerCase().includes(q.toLowerCase()))
  const items=(data?.items||[]).filter(c=>category!=='Авторы'||c.author).filter(({person:p,detail:d})=>[p.name,p.address,...d.tags,d.reason].join(' ').toLowerCase().includes(q.toLowerCase()))
+ if(feed&&!items.length)return null
  return <section className="mx-list" data-feed={feed}>
   <div className="flex items-center justify-between gap-2">
-   <strong>{feed&&!items.length?'Рекомендации':'Мэтчи по интересам'}</strong>
-   <button className="flex min-h-10 items-center gap-1 text-sm font-medium text-primary" onClick={()=>edit(true)}><RiEqualizerLine size={17}/>Интересы</button>
+   <strong>Мэтчи по интересам</strong>
+   {!feed&&<button className="flex min-h-10 items-center gap-1 text-sm font-medium text-primary" onClick={()=>edit(true)}><RiEqualizerLine size={17}/>Интересы</button>}
   </div>
   {!feed&&<div className="mx-filter">{['Люди','Авторы','Проекты','Сообщества'].map(t=>
     <button key={t} aria-pressed={category===t} onClick={()=>select(t)}>{t}</button>

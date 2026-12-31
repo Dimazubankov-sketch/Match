@@ -439,7 +439,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
    <canvas className="st-media" ref={canvas} width={W} height={H} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}/>
    {guide.x&&<i className="guide inset-y-0 left-1/2 w-px"/>}
    {guide.y&&<i className="guide inset-x-0 top-1/2 h-px"/>}
-   {guide.bin&&<i className="st-bin" data-over={guide.over}><Trash/></i>}
+   <i className="st-bin" data-visible={guide.bin} data-over={guide.over}><Trash open={guide.over}/></i>
    {offer&&<PremiumOffer link close={()=>upsell(false)}/>}
    {adjust&&<div className="st-adjust">
     {([['brightness','Яркость'],['contrast','Контраст'],['saturation','Насыщенность']] as const).map(([k,title])=><label key={k}>{title}

@@ -1,8 +1,6 @@
+import {reactTo} from "./message-updates"
 import {Trash} from "./jelly"
 import {Reaction, emojis} from "./reactions"
-import {api} from "@/lib/api"
-import {queryClient} from "@/lib/query"
-import {vk} from "./data"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
@@ -159,10 +157,9 @@ export function MessageMenu({
             initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={{scale:.97,opacity:0}}
             transition={{type:"spring",stiffness:420,damping:27}}/>}
           {!deleting&&!state.deleting&&!(m as any).service&&<motion.div className="reaction-strip" data-open={expanded} initial={{scale:.55,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
-            {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={async()=>{
+            {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={()=>{
               onClose()
-              try{await api.post("/api/vibex/messages/"+m.id+"/reaction",{emoji});await queryClient.invalidateQueries({queryKey:vk.messages(chat.id)})}
-              catch{toast({title:"Не удалось поставить реакцию",tone:"danger"})}
+              reactTo(m,emoji)
             }}><Reaction emoji={emoji}/></button>)}
             <button aria-label={expanded?"Свернуть":"Все реакции"} onClick={()=>expand(!expanded)}>{expanded?"×":"⌄"}</button>
           </motion.div>}

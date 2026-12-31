@@ -1,4 +1,4 @@
-import {Gift,Trash} from "./jelly"
+import {Trash} from "./jelly"
 import {FindBots} from "./bots"
 import {useQuery} from "@tanstack/react-query"
 import {queryClient} from "@/lib/query"
@@ -606,8 +606,6 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
   const pinLimit=useVibexMe().data?.person.premium?10:5
   const pinnedIds = (useChats().data ?? []).filter((c) => c.pinnedPosition !== null).sort((a, b) => a.pinnedPosition! - b.pinnedPosition!).map((c) => c.id);
   const [deleting, setDeleting] = useState(false);
-  const gift=useVibex(s=>s.showGift)
-  const self=useVibexSelf()
   const pinned = chat.pinnedPosition !== null;
   const remove = (scope: "me" | "all") => {
     onDone();
@@ -649,10 +647,6 @@ function ChatActions({ chat, onDone, onPreview, inPreview }: { chat: VibexChatDt
           onDone();
         },
       )}
-      {chat.peer&&!chat.peer.bot&&!chat.blocked&&chat.peer.id!==self?.id&&item("gift",<Gift size={21}/>,"Подарить Premium",()=>{
-        onDone()
-        gift({id:chat.id,name:chat.peer!.name})
-      })}
       {chat.peer && item("profile", <RiUserLine className="size-5" />, t("vibex.chats.profile"), () => (onDone(), push({ kind: "person", id: chat.peer!.id })))}
       <AnimatePresence initial={false} mode="popLayout">
         {!deleting ? (

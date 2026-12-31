@@ -118,3 +118,6 @@
 .collage-sheet footer button:first-child{flex:1.35}
 .collage-sheet footer button:last-child{background:#7637fc}
 .st-scale svg{width:22px;height:100%}.collage-sheet header>button svg{width:28px;height:28px}
+
+.st-frame .st-bin{opacity:0;transition:opacity 80ms 110ms,transform 110ms}
+.st-frame .st-bin[data-visible=true]{opacity:1;transition-delay:0ms}

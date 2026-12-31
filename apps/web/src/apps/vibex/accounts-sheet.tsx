@@ -153,11 +153,6 @@ export function AccountsSheet({ open, onClose }: { open: boolean; onClose: () =>
 /** Update 6 · D1: the account mark (a person in a circle with a small plus), outlined like the reference. */
 export function AccountPlusIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden data-testid="vibex-account-icon">
-      <path d="M17.6 4.9A9.2 9.2 0 1 0 21.1 11" />
-      <circle cx="11.5" cy="10" r="3.1" />
-      <path d="M5.6 18.4c1.3-2.1 3.4-3.3 5.9-3.3s4.6 1.2 5.9 3.3" />
-      <path d="M20 1.8v5M17.5 4.3h5" />
-    </svg>
+    <svg aria-hidden className={className} data-testid="vibex-account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round"><circle cx="10" cy="7" r="4"/><path d="M2.5 21v-1a7.5 6 0 0 1 15 0v1M20 3v6m-3-3h6"/></svg>
   );
 }
