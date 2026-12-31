@@ -1,3 +1,4 @@
+import {cacheMedia} from "./media-cache"
 import type {StoryTransform} from '@voidex/shared'
 import {avatarKey} from "@/brand/brand"
 import { useInfiniteQuery, useMutation, useQuery, type InfiniteData } from "@tanstack/react-query";
@@ -164,7 +165,7 @@ export function useCoverUrl(userId: string, version: number) {
     enabled: version > 0,
     staleTime: Infinity,
     gcTime: 10 * 60_000,
-    queryFn: async () => URL.createObjectURL(await api.get<Blob>(`/api/vibex/people/${userId}/cover`)),
+    queryFn: async () => cacheMedia(await api.get<Blob>(`/api/vibex/people/${userId}/cover`)),
   });
 }
 
@@ -464,7 +465,7 @@ export function useFileUrl(id: string | null) {
     enabled: !!id,
     staleTime: Infinity,
     gcTime: 10 * 60_000,
-    queryFn: async () => URL.createObjectURL(await filesApi.blob(id!)),
+    queryFn: async () => cacheMedia(await filesApi.blob(id!)),
   });
 }
 

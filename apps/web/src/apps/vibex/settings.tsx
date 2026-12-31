@@ -1,21 +1,23 @@
+import {MemorySettings} from "./memory"
+import {RiDatabase2Fill} from "@remixicon/react"
 import {Membership} from "./subscriptions"
 import {useChats} from "./data"
-import {RiGiftFill,RiVipCrownLine} from "@remixicon/react"
+import {RiGiftFill,RiVipCrownFill} from "@remixicon/react"
 
 import {RiEqualizerLine} from "@remixicon/react"
 import {useVibex as useOptions} from "./store"
 import {Legal} from "./legal"
 import {StoryArchive} from "./stories"
-import {RiInformationLine,RiArchiveLine,RiCalendarLine,RiMapPinLine} from "@remixicon/react"
+import {RiInformationFill,RiArchiveFill,RiCalendarLine} from "@remixicon/react"
 import {AppearanceSettings} from "./appearance"
 import {words,Languages} from "./languages"
-import {RiPaletteLine,RiGlobalLine} from "@remixicon/react"
-import {useState} from "react"
+import {RiPaletteFill,RiGlobalFill} from "@remixicon/react"
+import {useState,useEffect} from "react"
 import {Devices,useDevices} from "./devices"
-import {RiArrowLeftSLine,RiArrowRightSLine,RiDeviceLine,RiUser3Line} from "@remixicon/react"
+import {RiArrowLeftSLine,RiArrowRightSLine,RiDeviceFill,RiUser3Fill} from "@remixicon/react"
 import {HandleForm,AccountAccess} from "./auth-screen"
 import type { ReactNode } from "react";
-import { RiChat3Line, RiImageLine, RiLockLine, RiNotification3Line, RiUserForbidLine } from "@remixicon/react";
+import { RiChat3Line, RiImageFill, RiLockFill, RiNotification3Fill, RiUserForbidLine } from "@remixicon/react";
 import type { VibexAudience, VibexSettings } from "@voidex/shared";
 import { VibexAvatar as Avatar } from "@/brand/brand";
 import { cx } from "@/lib/cx";
@@ -35,8 +37,28 @@ export function VibexSettingsScreen() {
   const me = useVibexMe();
   const update = useUpdateSettings();
   const choose=useOptions(s=>s.showInterests)
-  const [page,select]=useState("");
-  const [archive,showArchive]=useState(false)
+  const page=useOptions(s=>s.settingsPage), select=useOptions(s=>s.selectSettings)
+  const interests=useOptions(s=>s.interests)
+  const archive=page==="archive"
+  useEffect(()=>{
+    if(!page&&!interests)return
+    let start:Touch|undefined
+    const down=(e:TouchEvent)=>{
+      start=e.touches.length===1&&!(e.target as Element).closest("input,textarea,select,[contenteditable=true],[role=slider]")?e.touches[0]:undefined
+    }
+    const end=(e:TouchEvent)=>{
+      if(!start||e.touches.length)return
+      const point=e.changedTouches[0], dx=point.clientX-start.clientX
+      if(dx>65&&dx>1.6*Math.abs(point.clientY-start.clientY)){
+        if(interests)choose(false)
+        else select("")
+      }
+      start=undefined
+    }
+    window.addEventListener("touchstart",down,true)
+    window.addEventListener("touchend",end,true)
+    return ()=>{window.removeEventListener("touchstart",down,true);window.removeEventListener("touchend",end,true)}
+  },[page,interests,choose,select])
   const account=me.data as any
   const devices=useDevices();
   const w=words()
@@ -47,62 +69,66 @@ export function VibexSettingsScreen() {
   const media = (patch: Partial<VibexSettings["media"]>) => update.mutate({ media: patch });
 
   const sections=[
-    ["profile",w[0]==="Устройства"?"Мой профиль":t("vibex.nav.myPage"),RiUser3Line,"#9460ea"],
-    ["appearance",w[1],RiPaletteLine,"#8e64e8"],
+    ["profile",w[0]==="Устройства"?"Мой профиль":t("vibex.nav.myPage"),RiUser3Fill,"#9460ea"],
+    ["appearance",w[1],RiPaletteFill,"#8e64e8"],
     ["interests","Интересы и мэтчи",RiEqualizerLine,"#8754eb"],
-    ["language",w[2],RiGlobalLine,"#3192db"],
-    ["devices",w[0],RiDeviceLine,"#eea235"],
-    ["notifications",t("vibex.settings.notifications"),RiNotification3Line,"#f16a62"],
-    ["privacy",t("vibex.settings.privacy"),RiLockLine,"#8d90a4"],
-    ["media",t("vibex.settings.media"),RiImageLine,"#4799ef"],
-    ["archive","Архив историй",RiArchiveLine,"#8761db"],
-    ["info","Информация",RiInformationLine,"#737787"],
-    ["paid","Платный профиль",RiVipCrownLine,"#8754eb"],
+    ["language",w[2],RiGlobalFill,"#3192db"],
+    ["devices",w[0],RiDeviceFill,"#eea235"],
+    ["notifications",t("vibex.settings.notifications"),RiNotification3Fill,"#f16a62"],
+    ["privacy",t("vibex.settings.privacy"),RiLockFill,"#8d90a4"],
+    ["media",t("vibex.settings.media"),RiImageFill,"#4799ef"],
+    ["memory","Память",RiDatabase2Fill,"#30be84"],
+    ["archive","Архив историй",RiArchiveFill,"#8761db"],
+    ["info","Информация",RiInformationFill,"#737787"],
+    ["paid","Платный профиль",RiVipCrownFill,"#8754eb"],
     ["gift","Подарить подарок",RiGiftFill,"#7224f5"]
   ] as const;
+  const hints:Record<typeof sections[number][0],string>={
+    profile:"Имя, короткое имя и данные аккаунта",appearance:"Тема, фон чатов и иконка приложения",
+    interests:"Темы ленты и подбор людей по интересам",language:"Язык интерфейса Match",
+    devices:"Активные сеансы и управление входом",notifications:"Сообщения и события в Match",
+    privacy:"Кто может общаться с вами и видеть ваши данные",media:"Загрузка и воспроизведение медиа",
+    memory:"Размер кэша и очистка временных файлов",archive:"Ваши прошлые истории",
+    info:"Условия использования и конфиденциальность",paid:"Цена подписки и доход от публикаций",
+    gift:"Подарите Match Premium собеседнику"
+  }
   const row=([id,title,Icon,color]:typeof sections[number])=>(
-    <button key={id} onClick={()=>id==="interests"?choose(true):id==="archive"?showArchive(true):select(id)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-secondary">
-      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white" style={{backgroundColor:color}}><Icon size={21}/></span>
-      <span className="flex-1">{title}</span>
+    <button key={id} onClick={()=>id==="interests"?choose(true):select(id)} className="settings-entry">
+      <span className="settings-symbol" style={{backgroundColor:color}}><Icon size={21}/></span>
+      <span className="flex-1 font-semibold">{title}<small>{hints[id]}</small></span>
       <span className="text-text-tertiary">{id==="devices"?devices.data?.length:null}</span>
       <RiArrowRightSLine className="size-5 text-text-tertiary"/>
     </button>
   );
   return (
     <div className="flex flex-col gap-4" data-testid="vibex-settings">
-      {!page?<><div className="flex flex-col items-center gap-1 py-4">
+      {!page||archive?<><div className="flex flex-col items-center gap-1 py-4">
         <Avatar name={me.data!.person.name} userId={me.data!.person.id} version={me.data!.person.avatarVersion} size={78}/>
         <h2 className="mt-2 text-xl font-semibold">{me.data!.person.name}</h2>
         <p className="text-sm text-text-secondary">@{me.data!.person.handle}</p>
       </div>
       <section className="overflow-hidden rounded-3xl bg-surface">{row(sections[0])}</section>
-      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(1,-2).map(row)}</section>
-      <section className="divide-y divide-border overflow-hidden rounded-3xl bg-surface">{sections.slice(-2).map(row)}</section></>:
+      <section className="overflow-hidden rounded-3xl bg-surface">{sections.slice(1,-2).map(row)}</section>
+      <section className="overflow-hidden rounded-3xl bg-surface">{sections.slice(-2).map(row)}</section></>:
       <div className="relative flex min-h-12 items-center justify-center">
-        <button className="absolute left-0 grid size-11 place-items-center rounded-full bg-surface shadow-sm" aria-label="Назад" onClick={()=>select(page==="about"?"info":"")}><RiArrowLeftSLine/></button>
-        <h2 className="mx-12 text-center font-semibold">{page==="about"?"О вашем профиле":sections.find(x=>x[0]===page)?.[1]}</h2>
+        <button className="absolute left-0 grid size-11 place-items-center rounded-full bg-surface shadow-sm" aria-label="Назад" onClick={()=>select("")}><RiArrowLeftSLine/></button>
+        <h2 className="mx-12 text-center font-semibold">{sections.find(x=>x[0]===page)?.[1]}</h2>
       </div>}
-      <StoryArchive open={archive} onClose={()=>showArchive(false)}/>
+      <StoryArchive open={archive} onClose={()=>select("")}/>
       {page==="paid"&&<PaidSettings uid={me.data!.person.id}/>}
       {page==="gift"&&<GiftRecipients uid={me.data!.person.id}/>}
       {page==="info"&&<section className="rounded-3xl bg-surface px-4 [&_.legal]:m-0">
-        <button className="flex min-h-14 w-full items-center justify-between" onClick={()=>select("about")}>О вашем профиле<RiArrowRightSLine/></button>
         <Legal settings/>
       </section>}
-      {page==="about"&&<section className="flex flex-col items-center rounded-3xl bg-surface p-5">
-        <Avatar name={account.person.name} userId={account.person.id} version={account.person.avatarVersion} size={80}/>
-        <strong className="mt-4">{account.person.handle}</strong>
-        <p className="mt-2 mb-6 text-center text-sm text-text-secondary">Здесь можно узнать, когда вы присоединились к Match и какой город указали в профиле.</p>
-        {[[RiCalendarLine,"Дата присоединения",account.joinedAt?new Date(account.joinedAt).toLocaleDateString("ru-RU",{year:"numeric",month:"long"}):"Нет данных"],
-          [RiMapPinLine,"Местоположение аккаунта",account.city||"Не указано"]].map(([Icon,title,value])=>
-          <div key={title} className="flex w-full items-center gap-3 py-3"><Icon/><div>{title}<p className="text-sm text-text-secondary">{value}</p></div></div>)}
-      </section>}
+      {page==="memory"&&<MemorySettings/>}
       {page==="devices"&&<Devices/>}
       {page==="appearance"&&<AppearanceSettings/>}
       {page==="language"&&<Languages/>}
-      {page==="profile"&&<section className="profile-details"><div className="profile-banner"><Avatar name={me.data!.person.name} userId={me.data!.person.id} version={me.data!.person.avatarVersion} size={76}/><strong>{me.data!.person.name}</strong><span>@{me.data!.person.handle}</span></div><HandleForm key={me.data!.person.handle} profile={{name:me.data!.person.name,handle:me.data!.person.handle,changeAfter:(me.data as any).changeAfter}}/><AccountAccess birthday={(me.data as any).birthday} phone={(me.data as any).phone}/></section>}
+      {page==="profile"&&<section className="profile-details"><div className="profile-banner"><Avatar name={me.data!.person.name} userId={me.data!.person.id} version={me.data!.person.avatarVersion} size={76}/><strong>{me.data!.person.name}</strong><span>@{me.data!.person.handle}</span></div><HandleForm key={me.data!.person.handle} profile={{name:me.data!.person.name,handle:me.data!.person.handle,changeAfter:(me.data as any).changeAfter}}/><AccountAccess birthday={(me.data as any).birthday} phone={(me.data as any).phone}/>
+      <div className="flex items-center gap-3 rounded-3xl bg-surface p-4"><RiCalendarLine/>Дата присоединения
+      <span className="ml-auto text-sm text-text-secondary">{account.joinedAt?new Date(account.joinedAt).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"}):"Нет данных"}</span></div></section>}
       {page==="privacy"&&
-      <Group icon={<RiLockLine />} title={t("vibex.settings.privacy")}>
+      <Group icon={<RiLockFill />} title={t("vibex.settings.privacy")}>
         <Choice<VibexAudience>
           label={t("vibex.settings.whoMessages")}
           value={s.privacy.messages}
@@ -151,14 +177,14 @@ export function VibexSettingsScreen() {
         <Blocked ids={s.privacy.blocked} onUnblock={(id) => privacy({ blocked: s.privacy.blocked.filter((x) => x !== id) })} />
       </Group>}
 
-      {page==="notifications"&&<Group icon={<RiNotification3Line />} title={t("vibex.settings.notifications")}>
+      {page==="notifications"&&<Group icon={<RiNotification3Fill />} title={t("vibex.settings.notifications")}>
         <Toggle label={t("vibex.settings.nMessages")} checked={s.notifications.messages} onChange={(messages) => notify({ messages })} testId="vs-n-messages" />
         <Toggle label={t("vibex.settings.nComments")} checked={s.notifications.comments} onChange={(comments) => notify({ comments })} testId="vs-n-comments" />
         <Toggle label={t("vibex.settings.nLikes")} checked={s.notifications.likes} onChange={(likes) => notify({ likes })} testId="vs-n-likes" />
         <Toggle label={t("vibex.settings.nFollows")} checked={s.notifications.follows} onChange={(follows) => notify({ follows })} testId="vs-n-follows" />
       </Group>}
 
-      {page==="media"&&<Group icon={<RiImageLine />} title={t("vibex.settings.media")}>
+      {page==="media"&&<Group icon={<RiImageFill />} title={t("vibex.settings.media")}>
         <Toggle label={t("vibex.settings.autoplay")} checked={s.media.autoplay} onChange={(autoplay) => media({ autoplay })} testId="vs-autoplay" />
         <Choice<"auto" | "high" | "saver">
           label={t("vibex.settings.quality")}

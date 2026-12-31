@@ -461,7 +461,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
      {media==="blank"&&<button onClick={()=>background((bg+1)%backgrounds.length)}><span>Фон</span><RiContrast2Line/></button>}
      <button onClick={()=>edit({...blank(),text:"@"})}><span>Упомянуть</span><b>@</b></button>
      <button onClick={()=>{show(false);draw(true)}}><span>Рисовать</span><RiPencilLine/></button>
-     <button aria-label="Подписи инструментов" onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
+     <button aria-expanded={!collapsed} aria-label={collapsed?"Показать инструменты":"Свернуть инструменты"} onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
     </div>
     {stickers&&<div className="st-scrim" onClick={()=>show(false)}>
      <section role="dialog" aria-label="Стикеры" className="st-stickers" onClick={e=>e.stopPropagation()}>

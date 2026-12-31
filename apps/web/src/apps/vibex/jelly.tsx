@@ -20,7 +20,7 @@ function Sticker({Icon,size=22,className,repeat=0}:{Icon:JellyIcon;repeat?:numbe
   }
  },[Icon,repeat])
  return <span aria-hidden ref={host} className={'match-jelly '+(className||'')} style={className?.includes('size-')?{}:{width:size,height:size}}>
-  <Icon ref={ref} color={Icon===JellyLock?"#ffffff":"#7224f5"} size={size} trigger="manual" sound="off"/>
+  <Icon ref={ref} cutout={Icon===JellyLock} color={Icon===JellyLock?"#ffffff":"#7224f5"} size={size} trigger="manual" sound="off"/>
  </span>
 }
 export const Gift=(p:Props&{repeat?:number})=><Sticker Icon={JellyGift} {...p}/>

@@ -1,4 +1,3 @@
-import {MatchList} from "./matches"
 import {BotResults} from "./bots"
 import { useEffect, useRef, useState } from "react";
 import { RiCloseLine, RiImageLine, RiPlayFill, RiSearchLine, RiStackLine } from "@remixicon/react";
@@ -25,7 +24,6 @@ import { useVibex } from "./store";
  */
 export function SearchScreen() {
   const t = useT();
-  const [matches,show]=useState(false)
   const [q, setQ] = useState("");
   const field=useRef<HTMLInputElement>(null)
   const [active,focus]=useState(false)
@@ -41,11 +39,7 @@ export function SearchScreen() {
       <VoidexSearchField className="min-w-0 flex-1" ref={field} onFocus={()=>focus(true)} onBlur={()=>focus(false)} clearable={false} onKeyDown={e=>{if(e.key==="Escape")dismiss()}} size="lg" value={q} onChange={setQ} placeholder={t("vibex.search.placeholder")} testId="people-search" />
       {(active||q)&&<button className="search-dismiss" aria-label="Закрыть поиск" onPointerDown={e=>e.preventDefault()} onClick={dismiss}><RiCloseLine size={23}/></button>}
       </div>
-      <div className="mx-tabs">
-       <button aria-pressed={!matches} onClick={()=>show(false)}>{debounced?"Люди":"Обзор"}</button>
-       <button aria-pressed={matches} onClick={()=>show(true)}>Мэтчи</button>
-      </div>
-      {matches?<MatchList q={debounced}/>:debounced ? <SearchResults q={debounced} /> : <ExploreGrid />}
+      {debounced ? <SearchResults q={debounced} /> : <ExploreGrid />}
     </div>
   );
 }

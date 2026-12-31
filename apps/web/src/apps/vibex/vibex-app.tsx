@@ -1,4 +1,4 @@
-import {RiEqualizerLine} from "@remixicon/react"
+import {JellySliders} from "madeofjelly"
 import {ReceivePoint} from "./maps"
 import {InterestHost,MatchList} from "./matches"
 import {GiftHost} from "./subscriptions"
@@ -536,7 +536,8 @@ function MobileVibex() {
   const feedTop = useHideOnScroll(scroller, 60, section === "feed" && !chatId && stack.length === 0);
   // A swipe to the right from anywhere opens the side menu (only on the main screens, not over a chat / page).
   const [feedMode]=useFeedMode();
-  useEdgeSwipe(root, { enabled: (drawer||section!=="feed"||feedMode!=="following") && !chatId && stack.length === 0, open: drawer, setOpen: setDrawer, progress: drawerProgress, width: DRAWER_WIDTH });
+  const settingsChild=useVibex(s=>s.section==="settings"&&!!(s.settingsPage||s.interests))
+  useEdgeSwipe(root, { enabled: !settingsChild && (drawer||section!=="feed"||feedMode!=="following") && !chatId && stack.length === 0, open: drawer, setOpen: setDrawer, progress: drawerProgress, width: DRAWER_WIDTH });
 
   // Step 2.9: a new post is the floating "+" (feed and profile), like the pencil in «Чаты».
   // Step 2.10: Главная | Поиск | Уведомления | Чаты | Профиль.
@@ -665,5 +666,5 @@ function SlidePage({ children, onBack, z }: { children: ReactNode; onBack: () =>
 
 function FeedInterests(){
   const edit=useVibex(s=>s.showInterests)
-  return <button type="button" aria-label="Интересы" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black" onClick={()=>edit(true)}><RiEqualizerLine size={21}/></button>
+  return <button type="button" aria-label="Интересы" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black" onClick={()=>edit(true)}><JellySliders color="#73798a" size={24} trigger="click" sound="off"/></button>
 }

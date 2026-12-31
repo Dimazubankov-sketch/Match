@@ -820,13 +820,21 @@ function Bubble({
       }}
     >
       {selecting && <SelectDot on={selected} />}
-      <motion.div className={cx("flex min-w-0 flex-1 items-center gap-1", mine ? "justify-end" : "justify-start", selecting && "pointer-events-none")} style={{ x: swipe.x }}>
-        {deleteButton}
-        {mine && replyButton}
-        {body}
-        {!!quick.burst&&<span key={quick.burst} className="heart-burst" aria-hidden>❤️</span>}
-        {!!msg.reactions?.length&&<Badges msg={msg}/>}
-        {!mine && replyButton}
+      <motion.div className={cx("min-w-0 flex-1",selecting&&"pointer-events-none")} style={{ x: swipe.x }}>
+        <div className={cx("flex min-w-0 items-center gap-1",mine?"justify-end":"justify-start")}>
+          {deleteButton}
+          {mine && replyButton}
+          {body}
+          {!!quick.burst&&<span key={quick.burst} className="heart-burst" aria-hidden>❤️</span>}
+          {!mine && replyButton}
+        </div>
+        <AnimatePresence initial={false}>
+          {!!msg.reactions?.length&&<motion.div key="badges" className={cx("reaction-space",mine&&"justify-end")}
+            initial={{height:0,opacity:0}} animate={{height:36,opacity:1}} exit={{height:0,opacity:0}}
+            transition={{duration:0.2,ease:"easeOut"}}>
+            <Badges msg={msg}/>
+            </motion.div>}
+        </AnimatePresence>
       </motion.div>
       <SwipeReplyIcon progress={swipe.icon} />
       <Lightbox files={images} index={viewer} onIndex={setViewer} />
@@ -1091,6 +1099,7 @@ function MessageComposer({
     return ()=>ro.disconnect()
   },[text,expandable,attachments.length])
   const reduced=useReducedMotion()
+  const [fullNote,setFullNote]=useState(false)
   const noteDrag=useRef<number|null>(null)
   const transfer=(open:boolean)=>{
     const sheet=notes.current!,rect=composer.current!.getBoundingClientRect()
@@ -1108,7 +1117,7 @@ function MessageComposer({
       to.setSelectionRange(selectionStart,selectionEnd)
       if(selectionEnd===to.value.length)to.scrollTop=to.scrollHeight
     }
-    if(open){past.current=[];future.current=[];refresh(x=>x+1);sheet.showModal();focus();animate(true)}
+    if(open){setFullNote(false);past.current=[];future.current=[];refresh(x=>x+1);sheet.showModal();focus();animate(true)}
     else{
       const close=()=>{sheet.close();focus()}
       if(reduced)close()
@@ -1117,19 +1126,20 @@ function MessageComposer({
   }
   useEffect(()=>{
     const v=window.visualViewport
-    if(!v)return
     const sync=()=>{
       if(notes.current){
-        const inset=Math.max(12,Math.min(60,v.height*.1))
-        notes.current.style.height=(v.height-inset)+"px"
-        notes.current.style.top=(v.offsetTop+inset)+"px"
+        const h=v?.height??window.innerHeight, y=v?.offsetTop??0
+        const inset=fullNote?0:Math.min(98,h*.18)
+        notes.current.style.height=(h-inset)+"px"
+        notes.current.style.top=(y+inset)+"px"
       }
     }
     sync()
-    v.addEventListener("resize",sync)
-    v.addEventListener("scroll",sync)
-    return ()=>{v.removeEventListener("resize",sync);v.removeEventListener("scroll",sync)}
-  },[])
+    const viewport=v??window
+    viewport.addEventListener("resize",sync)
+    viewport.addEventListener("scroll",sync)
+    return ()=>{viewport.removeEventListener("resize",sync);viewport.removeEventListener("scroll",sync)}
+  },[fullNote])
 
   const track=useBroadcast(chatId)
   const [geo, setGeo] = useState(false)
@@ -1312,8 +1322,22 @@ function MessageComposer({
         </div>
         </div>
         <dialog ref={notes} data-gesture-owner className="match-note" aria-label="Блокнот" onCancel={e=>{e.preventDefault();transfer(false)}}
-          onTouchStart={e=>{noteDrag.current=editor.current?.scrollTop===0?e.touches[0].clientY:null}}
-          onTouchEnd={e=>{if(noteDrag.current!==null&&e.changedTouches[0].clientY-noteDrag.current>95)transfer(false);noteDrag.current=null}}>
+          data-full={fullNote}>
+          <button type="button" className="note-grip" aria-expanded={fullNote} aria-label={fullNote?"Уменьшить блокнот":"На весь экран"}
+            onPointerDown={e=>{
+              e.preventDefault()
+              noteDrag.current=e.clientY
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerCancel={()=>{noteDrag.current=null}}
+            onPointerUp={e=>{
+              if(noteDrag.current===null)return
+              const delta=e.clientY-noteDrag.current
+              noteDrag.current=null
+              if(Math.abs(delta)>16)setFullNote(delta<0)
+              else if(Math.abs(delta)<6)setFullNote(!fullNote)
+            }}
+            onClick={e=>{if(!e.detail)setFullNote(!fullNote)}}><span/></button>
           <div className="note-bar" onPointerDown={e=>e.preventDefault()}>
             <button type="button" aria-label="Свернуть сообщение" onClick={()=>transfer(false)}><RiCloseLine/></button>
             {[true,false].map(undo=><button key={String(undo)} type="button" aria-label={undo?"Отменить действие":"Вернуть действие"} disabled={!(undo?past:future).current.length} onClick={()=>travel(undo)}>

@@ -37,6 +37,8 @@ export interface VibexUiState {
   /** Step 2.9: shared playback speed for voice notes and video circles on this device. */
   circleSpeed: number;
   setCircleSpeed: (speed: number) => void;
+  settingsPage:string;
+  selectSettings:(page:string)=>void;
   go: (s: VibexSection) => void;
   openChat: (id: string | null) => void;
   push: (p: VibexPage) => void;
@@ -57,6 +59,7 @@ export function createVibexStore() {
     stack: [],
     historyKind: "liked",
     studio:false,showStudio:studio=>set({studio}),
+    settingsPage:"",selectSettings:settingsPage=>set({settingsPage}),
     bots:false,showBots:bots=>set({bots}),
     interests:false,showInterests:interests=>set({interests}),
     gift:null,showGift:gift=>set({gift}),
@@ -87,6 +90,7 @@ export function createVibexStore() {
               chatEditing: false,
             }
           : {
+              settingsPage:"",
               previous:section==="settings" && get().section!=="settings"?get().section:get().previous,
               section,
               stack: [],

@@ -40,7 +40,7 @@
 .st-tools b{font-weight:500}
 .st-tools span{position:absolute;right:calc(100% + 8px);font-size:12px;white-space:nowrap;text-shadow:0 1px 5px #0008;font-weight:600;transition:opacity .2s}
 .st-tools button:last-child{height:28px}
-.st-tools[data-mini=true] span{opacity:0;pointer-events:none}
+.st-tools[data-mini=true] button:nth-child(n+4):not(:last-child){display:none}
 .st-tools[data-mini=true] button:last-child svg{transform:rotate(180deg)}
 .st-frame .st-caption{position:absolute;bottom:0;left:0;width:100%;padding:30px 18px 16px;background:linear-gradient(transparent,#0006);color:white;font-size:16px;border:0;outline:0;text-shadow:0 1px 6px #0006}
 .st-caption::placeholder{color:white;font-size:13px;font-weight:600}
