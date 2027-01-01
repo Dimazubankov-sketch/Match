@@ -74,18 +74,7 @@ export function MessageMenu({
   const [deleting, setDeleting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const [expanded,expand]=useState(false)
-  const strip=useRef<HTMLDivElement>(null)
   useEffect(()=>expand(false),[state?.msg.id])
-  // Keep off-screen gestures fresh until their row scrolls into view.
-  useEffect(()=>{
-    const root=strip.current
-    if(!root||!expanded||reduced||typeof IntersectionObserver==="undefined")return
-    const observer=new IntersectionObserver(entries=>{
-      for(const entry of entries)entry.target.toggleAttribute("data-paused",!entry.isIntersecting)
-    },{root})
-    root.querySelectorAll("button").forEach(button=>observer.observe(button))
-    return ()=>observer.disconnect()
-  },[expanded,reduced,state?.msg.id])
   const [pos, setPos] = useState<any>(null)
   const copy=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
@@ -167,7 +156,7 @@ export function MessageMenu({
             style={{width:state.anchor.width,left:pos?.x,top:pos?.y,maxHeight:pos?.height}}
             initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={reduced?{opacity:0}:{scale:.97,opacity:0}}
             transition={{type:"spring",stiffness:420,damping:27}}/>}
-          {!deleting&&!state.deleting&&!m.service&&<motion.div ref={strip} className="reaction-strip" data-open={expanded} initial={reduced?false:{scale:.96,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
+          {!deleting&&!state.deleting&&!m.service&&<motion.div className="reaction-strip" data-open={expanded} initial={reduced?false:{scale:.96,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
             {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-label={emoji==="match"?"Match":emoji} aria-pressed={m.myReaction===emoji} onClick={()=>{
               onClose()
               reactTo(m,emoji)
