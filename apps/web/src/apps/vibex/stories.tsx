@@ -1,3 +1,4 @@
+import {Reaction} from "./reactions"
 import {Trash} from "./jelly"
 import {Layer,place} from "./story-layers"
 import {api} from "@/lib/api"
@@ -648,7 +649,7 @@ function ReplyBar({ story, owner, onTyping }: { story: VibexStoryDto; owner: str
                 data-testid="story-reaction"
                 data-reaction={r}
               >
-                {r}
+                <Reaction emoji={r}/>
               </button>
             ))}
           </motion.div>

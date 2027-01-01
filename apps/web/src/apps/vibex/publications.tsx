@@ -10,6 +10,7 @@ import { useFileUrl, usePersonPublications, usePostAction, useVibexMe } from "./
 import { LoadMore, PostMenu, ShareGlyph } from "./posts";
 import { StoryHalo } from "./stories";
 import { useVibex } from "./store";
+import { videoFrame } from "./media";
 import { usePinch } from "./pinch";
 
 /**
@@ -168,8 +169,9 @@ function PublicationMedia({ media }: { media: Media[] }) {
   const [zoomed, setZoomed] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
   const n = media.length;
+  const singleVideo = n === 1 && media[0]?.kind === "video";
   return (
-    <div className="relative w-full" style={{ aspectRatio: String(clampAspect(aspect)) }} data-testid="publication-media" data-count={n}>
+    <div className={cx("relative w-full", singleVideo && "mx-auto overflow-hidden rounded-2xl")} style={singleVideo ? videoFrame(aspect) : { aspectRatio: String(clampAspect(aspect)) }} data-testid="publication-media" data-count={n}>
       <div
         ref={strip}
         className={cx("flex size-full snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", zoomed ? "overflow-hidden" : "overflow-x-auto")}
@@ -361,7 +363,7 @@ function GridThumb({ file }: { file: Media }) {
   const { data: src } = useFileUrl(file.id);
   if (!src) return <span className="absolute inset-0 bg-surface-secondary" />;
   return file.kind === "video" ? (
-    <video src={src} className="absolute inset-0 size-full object-cover" muted playsInline preload="metadata" />
+    <video src={src} className="absolute inset-0 size-full object-contain bg-black" muted playsInline preload="metadata" />
   ) : (
     <img src={src} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
   );
@@ -430,7 +432,7 @@ export function PublicationViewer({ query, startId, title, onClose }: { query: P
   }, [onClose]);
   return (
     <motion.div
-      className="vx-app-bg absolute inset-0 z-[45] flex flex-col"
+      className="bg-surface absolute inset-0 z-[45] flex flex-col"
       initial={{ x: "100%" }}
       animate={{ x: 0 }}
       exit={{ x: "100%" }}

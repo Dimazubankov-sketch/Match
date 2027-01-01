@@ -688,6 +688,15 @@ function Bubble({
     </div>
   );
 
+  const reduced=useReducedMotion()
+  const inlineReactions=msg.kind==="text"&&!mediaOnly
+  const reactions=<AnimatePresence initial={false}>
+    {!!msg.reactions?.length&&<motion.div key="badges" className={cx("reaction-space",mine&&"justify-end")}
+      initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}}
+      transition={{duration:reduced?0:.22,ease:[.2,0,0,1]}}>
+      <Badges msg={msg}/>
+    </motion.div>}
+  </AnimatePresence>
   const body =
     msg.kind === "circle" && msg.files[0] ? (
       <div ref={bubble} className="flex flex-col items-end gap-1">
@@ -712,6 +721,7 @@ function Bubble({
       <div
         ref={bubble}
         data-voice={msg.kind==="voice"||undefined}
+        data-reactions={inlineReactions&&!images.length&&!msg.poll&&!msg.location&&!msg.tasks?new Set(msg.reactions).size:undefined}
         className={cx(
           "flex flex-col gap-1.5 overflow-hidden",
           // Step 2.12: with photos the bubble is as wide as they are and they reach its edges (no coloured frame).
@@ -770,6 +780,7 @@ function Bubble({
           )}
           {meta}
         </div>}
+        {inlineReactions&&reactions}
       </div>
     );
 
@@ -828,13 +839,7 @@ function Bubble({
           {!!quick.burst&&<span key={quick.burst} className="heart-burst" aria-hidden>❤️</span>}
           {!mine && replyButton}
         </div>
-        <AnimatePresence initial={false}>
-          {!!msg.reactions?.length&&<motion.div key="badges" className={cx("reaction-space",mine&&"justify-end")}
-            initial={{height:0,opacity:0}} animate={{height:36,opacity:1}} exit={{height:0,opacity:0}}
-            transition={{duration:0.2,ease:"easeOut"}}>
-            <Badges msg={msg}/>
-            </motion.div>}
-        </AnimatePresence>
+        {!inlineReactions&&reactions}
       </motion.div>
       <SwipeReplyIcon progress={swipe.icon} />
       <Lightbox files={images} index={viewer} onIndex={setViewer} />

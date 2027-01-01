@@ -185,7 +185,7 @@ function PostTile({ post }: { post: VibexPostDto }) {
       {first ? (
         src ? (
           first.kind === "video" ? (
-            <video src={src} muted playsInline preload="metadata" className="size-full object-cover" />
+            <video src={src} muted playsInline preload="metadata" className="size-full bg-black object-contain" />
           ) : (
             <img src={src} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
           )

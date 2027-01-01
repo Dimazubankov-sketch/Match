@@ -61,38 +61,52 @@ function Analytics({data:d}:{data:Data}){
  const groups:Metric[][]=[Object.keys(metrics) as Metric[],['posts','stories','likes','comments','reposts','bookmarks'],['profile','stories','posts'],['follows']]
  const keys=groups[tab]
  const dates=Array.from({length:days*2},(_,i)=>new Date(Date.parse(d.today)-(days*2-i-1)*86400000).toISOString().slice(0,10))
- const label=(date:string)=>new Date(date).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'})
+ const label=(date:string)=>new Date(date).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:days===365?'numeric':undefined,timeZone:'UTC'})
  const series=(key:Metric)=>dates.map(date=>d.metrics[date]?.[key]||0)
  const sum=(a:number[])=>a.reduce((n,x)=>n+x,0)
+ const number=(n:number)=>n.toLocaleString('ru-RU')
  const values=series(metric).slice(days)
- const max=Math.max(...values,1)
- const points=values.map((x,i)=>[i*300/(days-1),115-x/max*103].join(',')).join(' ')
+ const total=sum(values),max=Math.max(...values,1)
+ const x=(i:number)=>i*300/(days-1)
+ const y=(value:number)=>100-value/max*92
+ const points=values.map((value,i)=>x(i)+','+y(value)).join(' ')
  const [hover,point]=useState<number|null>(null)
- const idx=Math.min(hover??days-1,days-1)
- return <>
-  <div className="cs-tabs">{['Обзор','Контент','Зрители','Подписчики'].map((x,i)=><button key={x} aria-pressed={tab===i} onClick={()=>{change(i);select(groups[i][0])}}>{x}</button>)}</div>
-  <div className="cs-pills">{[7,28,60,365].map(n=><button key={n} aria-pressed={days===n} onClick={()=>{range(n);point(null)}}>{n} дней</button>)}</div>
+ const idx=hover??days-1
+ const daily=label(dates[days+idx])+' · '+number(values[idx])
+ const content=tab!==1?[]:d.content.filter(x=>Date.parse(x.created)+10800000>=Date.parse(dates[days])).sort((a,b)=>b.views-a.views)
+ return <div className="cs-analytics">
+  <div className="cs-tabs" role="group" aria-label="Раздел">{['Обзор','Контент','Зрители','Подписчики'].map((x,i)=><button key={x} aria-pressed={tab===i} onClick={()=>{change(i);select(groups[i][0]);point(null)}}>{x}</button>)}</div>
+  <div className="cs-pills" role="group" aria-label="Период">{[7,28,60,365].map(n=><button key={n} aria-pressed={days===n} onClick={()=>{range(n);point(null)}}>{n} дней</button>)}</div>
   <section>
-   <h2>{tab===3?'Подписчиков сейчас · '+d.followers:'Основные метрики'}</h2>
-   <small>{label(dates[days])} — {label(d.today)} · к предыдущему периоду</small>
+   {tab===3&&<p>Подписчиков сейчас · {number(d.followers)}</p>}
+   <h2 aria-live="polite">{metrics[metric]}</h2>
+   <div className="cs-summary"><strong>{number(total)}</strong><span>{daily}</span></div>
+   <div className="cs-plot" onPointerMove={e=>{
+    if(e.pointerType!=='mouse'||e.buttons)return
+    const r=e.currentTarget.getBoundingClientRect()
+    point(Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*(days-1)))
+   }}>
+    <svg viewBox="0 0 300 108" className="cs-graph" aria-hidden="true" preserveAspectRatio="none">
+     {[8,54,100].map(y=><path key={y} d={'M0 '+y+'h300'} stroke="currentColor" opacity=".18" strokeDasharray="3 3"/>)}
+     <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
+    </svg>
+    <i style={{left:x(idx)/3+'%',top:y(values[idx])/108*100+'%'}}/>
+    <input type="range" min={0} max={days-1} value={idx} aria-label={metrics[metric]+' по дням'} aria-valuetext={daily}
+     onChange={e=>point(+e.target.value)}/>
+   </div>
+   <small className="flex justify-between"><span>{label(dates[days])}</span><span>{label(d.today)}</span></small>
+   {total===0&&<small>За выбранный период событий нет.</small>}
+  </section>
+  <section>
+   <h2>Показатели за период</h2>
+   <small>В сравнении с периодом {label(dates[0])} — {label(dates[days-1])}</small>
    <div className="cs-grid">{keys.map(key=>{
     const a=series(key),n=sum(a.slice(days)),before=sum(a.slice(0,days)),diff=n-before
-    return <button key={key} aria-pressed={metric===key} onClick={()=>select(key)}>
-     {metrics[key]}<strong>{n.toLocaleString('ru')}</strong><span>{diff>0?'↑ +':diff<0?'↓ ':''}{diff}{before?' ('+Math.round(100*diff/before)+'%)':''}</span>
+    return <button key={key} aria-pressed={metric===key} onClick={()=>{select(key);point(null)}}>
+     {metrics[key]}<strong>{number(n)}</strong>
+     <span>{diff>0?'↑ +':diff<0?'↓ ':''}{number(diff)}{before?' ('+Math.round(100*diff/before)+'%)':diff===0?' · без изменений':''}</span>
     </button>
    })}</div>
-   <b>{metrics[metric]}</b><small>{label(dates[days+idx])} · {values[idx]}</small>
-   <svg viewBox="0 0 300 120" className="cs-graph" role="img" aria-label={metrics[metric]} onPointerMove={e=>{
-    const r=e.currentTarget.getBoundingClientRect()
-    point(Math.max(0,Math.round((e.clientX-r.left)/r.width*(days-1))))
-   }}>
-    <defs><linearGradient id="cs-fill" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".23"/><stop offset="1" stopColor="currentColor" stopOpacity=".01"/></linearGradient></defs>
-    {[12,46,80,115].map(y=><path key={y} d={'M0 '+y+'h300'} stroke="currentColor" opacity=".16" strokeDasharray="3 3"/>)}
-    <polygon points={'0,115 '+points+' 300,115'} fill="url(#cs-fill)"/>
-    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
-    <circle cx={idx*300/(days-1)} cy={115-values[idx]/max*103} r="3" fill="currentColor"/>
-   </svg>
-   <small className="flex justify-between"><span>{label(dates[days])}</span><span>{label(d.today)}</span></small>
   </section>
   {d.campaigns.some(c=>c.kind==='post')&&<section><h2>Рекламные посты · за всё время</h2>
    <small>Переходы по имени или аватару автора. Подписки и отметки на других постах учитываются в течение 24 часов после последнего перехода. Мэтчи на самой рекламе считаются сразу.</small>
@@ -103,10 +117,11 @@ function Analytics({data:d}:{data:Data}){
    </div>)}
   </section>}
   {tab===1&&<section><h2>Публикации за период</h2><small>Уникальные зрители за всё время</small>
-   {d.content.filter(x=>Date.parse(x.created)+10800000>=Date.parse(dates[days])).sort((a,b)=>b.views-a.views).map(x=><div className="cs-entry" key={x.id}><b>{x.title}</b><small>{stamp(x.created)} · {x.views} зрителей</small></div>)}
+   {!content.length&&<p>За этот период публикаций нет.</p>}
+   {content.map(x=><div className="cs-entry" key={x.id}><b>{x.title}</b><small>{stamp(x.created)} · {x.views} зрителей</small></div>)}
   </section>}
   <p>Данные с момента запуска студии, по московскому времени. Свои просмотры не учитываются.</p>
- </>
+ </div>
 }
 
 function Ads({data:d,reload}:{data:Data;reload:()=>Promise<void>}){

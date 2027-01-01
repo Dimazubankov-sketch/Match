@@ -10,7 +10,7 @@ import {
   RiUser3Line,
 } from "@remixicon/react";
 import { VibexMark } from "@/brand/brand";
-import { AccountPlusIcon, AccountsSheet } from "./accounts-sheet";
+import { AccountSwitchIcon, AccountsSheet } from "./accounts-sheet";
 import { cx } from "@/lib/cx";
 import { MenuGlyph } from "./header";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -122,10 +122,10 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
             onClick={() => setAccounts(true)}
             aria-label={t("vibex.accounts.open")}
             title={t("vibex.accounts.open")}
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black"
+            className="grid size-10 shrink-0 place-items-center rounded-full match-toolbar-icon"
             data-testid="vibex-accounts-open"
           >
-            <AccountPlusIcon className="size-6" />
+            <AccountSwitchIcon className="size-6" />
           </button>
         ) : (
           <button
@@ -165,11 +165,12 @@ export function SidebarPanel({ variant, collapsed = false, onToggle, onClose }: 
           <button
             type="button"
             onClick={() => setAccounts(true)}
+            aria-label={t("vibex.accounts.open")}
             title={collapsed ? t("vibex.accounts.open") : undefined}
             className={cx("relative flex h-12 items-center rounded-[14px] text-left text-[15.5px] font-medium text-text transition hover:bg-surface-hover", collapsed ? "justify-center" : "gap-3 px-3")}
             data-testid="vibex-accounts-open"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black"><AccountPlusIcon className="size-6"/></span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-full match-toolbar-icon"><AccountSwitchIcon className="size-6"/></span>
             {!collapsed && <span className="flex-1 truncate">{t("vibex.accounts.open")}</span>}
           </button>
         )}

@@ -120,7 +120,7 @@ export function VibexVideoTile({ file, className, onClick, autoplay }: { file: V
 // ------------------------------------------------------------- shapes (Update 3 · F1)
 
 /**
- * Update 3 · F1 (SR5136): a picture or a video keeps its own shape in the feed: square (1:1), wide
+ * Update 3 · F1 (SR5136): a picture keeps its own shape in the feed: square (1:1), wide
  * (16:9) or tall like a phone screen (9:16). Tall ones are as high as the card allows (520 px) and as
  * wide as that height needs, so a feed of them stays calm. The frame crops a little at most; the file
  * itself is never changed, and the viewer shows it whole.
@@ -151,8 +151,13 @@ export function useShape(id: string | undefined): MediaShape {
   }, []);
   return shapeOf(id ? ratios.get(id) : undefined);
 }
-/** The frame of one media item of that shape (tall: 9:16 up to 520 px high, then narrower). */
+/** Photo frames retain the existing crop limits. */
 const TALL_MAX_H = 520;
+// Constrain both dimensions together so the controls stay on the picture, even in short windows.
+export function videoFrame(ratio = 1): CSSProperties {
+  const aspectRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  return { aspectRatio, width: `min(100%, ${aspectRatio * 78}svh, ${aspectRatio * 720}px)`, maxWidth: "100%" };
+}
 function frameStyle(shape: MediaShape, carousel = false): CSSProperties {
   if (shape === "wide") return { aspectRatio: "16 / 9", width: "100%" };
   // In a carousel every slide shares one frame: a tall one is 4:5 there (the slides stay full width).
@@ -224,7 +229,7 @@ export function PostVideo({ file, onOpen, autoplay, style, className }: { file: 
         <video
           ref={video}
           src={src}
-          className="size-full object-cover"
+          className="size-full object-contain"
           muted={muted}
           playsInline
           loop
@@ -291,10 +296,11 @@ export function MediaGrid({ media, className, actions }: { media: VibexFileDto[]
   const shape = useShape(items[0]?.id);
   if (!items.length) return null;
   const one = items[0]!;
+  const frame = one.kind === "video" ? videoFrame(ratios.get(one.id)) : frameStyle(shape);
   return (
     <>
       {items.length === 1 ? (
-        <div className={cx("overflow-hidden rounded-2xl", className)} style={frameStyle(shape)} data-testid="vibex-media" data-shape={shape}>
+        <div className={cx("overflow-hidden rounded-2xl", one.kind==="video" && "mx-auto", className)} style={frame} data-testid="vibex-media" data-shape={shape}>
           {one.kind === "video" ? (
             <PostVideo file={one} onOpen={() => setOpen(0)} className="size-full" autoplay={autoplay} />
           ) : (

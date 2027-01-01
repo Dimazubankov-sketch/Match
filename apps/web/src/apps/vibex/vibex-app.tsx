@@ -1,4 +1,4 @@
-import {JellySliders} from "madeofjelly"
+
 import {ReceivePoint} from "./maps"
 import {InterestHost,MatchList} from "./matches"
 import {GiftHost} from "./subscriptions"
@@ -198,7 +198,7 @@ function FeedModeSwitch({ className }: { className?: string }) {
     { key: "following" as const, label: t("vibex.feed.modeFollowing") },
   ];
   return (
-    <div role="tablist" aria-label={t("vibex.feed.mode")} className={cx("vx-feed-switch relative grid h-10 grid-cols-2 rounded-full p-1", className)} data-testid="feed-mode" data-mode={mode}>
+    <div role="tablist" aria-label={t("vibex.feed.mode")} className={cx("vx-feed-switch relative grid h-10 rounded-full p-1", className)} data-testid="feed-mode" data-mode={mode}>
       {modes.map((m) => {
         const on = m.key === mode;
         return (
@@ -666,5 +666,10 @@ function SlidePage({ children, onBack, z }: { children: ReactNode; onBack: () =>
 
 function FeedInterests(){
   const edit=useVibex(s=>s.showInterests)
-  return <button type="button" aria-label="Интересы" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#efeff1] text-black" onClick={()=>edit(true)}><JellySliders color="#73798a" size={24} trigger="click" sound="off"/></button>
+  return <button type="button" aria-label="Интересы" className="grid size-10 shrink-0 place-items-center rounded-full match-toolbar-icon" onClick={()=>edit(true)}>
+    <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <path d="M3 7.5h3m5 0h10M3 16.5h10m5 0h3"/>
+      <circle cx="8.5" cy="7.5" r="2.5"/><circle cx="15.5" cy="16.5" r="2.5"/>
+    </svg>
+  </button>
 }

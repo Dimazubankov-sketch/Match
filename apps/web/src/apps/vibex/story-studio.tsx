@@ -1,5 +1,6 @@
+import {Reaction} from "./reactions"
 import {Trash} from "./jelly"
-import {RiDownloadLine,RiGridLine,RiLink} from "@remixicon/react"
+import {RiDownloadLine,RiGridLine,RiLink,RiMapPinLine,RiTimeLine} from "@remixicon/react"
 import {Collage} from "./collage"
 import {origin,place} from "./story-layers"
 import type {StoryTransform} from '@voidex/shared'
@@ -7,7 +8,7 @@ import {PremiumOffer} from './icon-choice'
 import {useAdWallet} from "./creator-studio"
 import {Mentions} from "./mentions"
 import {useEffect,useRef,useState,useLayoutEffect,type PointerEvent} from "react"
-import {createPortal} from "react-dom"
+import {createPortal,flushSync} from "react-dom"
 import {RiCameraSwitchLine,RiFlashlightLine,RiImageLine,RiCloseLine,RiPencilLine,RiArrowGoBackLine,RiEraserLine,RiArrowRightLine,RiAlignCenter,RiEmotionHappyLine,RiVolumeMuteLine,RiVolumeUpLine,RiContrast2Line,RiArrowUpSLine,RiCheckLine,RiSettings3Line} from "@remixicon/react"
 import {useVibexMe,uploadLimit,checkVibexFile,publishStory} from "./data"
 import "./story-studio.css"
@@ -242,6 +243,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  const [url,src]=useState(""),[ready,loaded]=useState(media==="blank"),[muted,mute]=useState(true)
  const [labels,setLabels]=useState<Label[]>([]),[draft,edit]=useState<Label|null>(media==="blank"?blank:null)
  const pro=useVibexMe().data?.person.premium
+ const [editingLink,openLink]=useState(false)
  const [options,tune]=useState(false),[hours,duration]=useState(24),[link,setLink]=useState(''),[ad,promote]=useState(false)
  const wallet=useAdWallet(!!pro&&(options||ad))
  const [caption,describe]=useState(""),[strokes,ink]=useState<Stroke[]>([])
@@ -420,7 +422,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
   if(ad&&!wallet.ready){err(wallet.hint);return}
   if(media==="blank"&&!labels.length&&!strokes.length&&!pieces.length){edit(blank());return}
   const href=pro?(link.trim()||caption.match(/https?:\/\/[^\s]+/i)?.[0]||''):''
-  if(href){try{if(!['http:','https:'].includes(new URL(href).protocol))throw Error()}catch{err("Укажите ссылку с https://");return}}
+  if(href&&!validLink(href)){err("Укажите ссылку с http:// или https://");return}
   publishing.current=true;err("");progress(0)
   try{
    const file=video&&media!=="blank"?media:await composePhoto(!animated)
@@ -455,23 +457,22 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
      <button onClick={()=>edit(blank())}><span>Текст</span><b>Aa</b></button>
      <button onClick={()=>show(!stickers)}><span>Стикеры</span><RiEmotionHappyLine/></button>
      <button onClick={()=>{show(false);files.current?.click()}}><span>Фото или видео</span><RiImageLine/></button>
-     <button onClick={()=>{show(false);pro?tune(true):upsell(true)}}><span>Ссылка</span><RiLink/></button>
+     <button onClick={()=>{show(false);pro?openLink(true):upsell(true)}}><span>{link?"Изменить ссылку":"Ссылка"}</span><RiLink/></button>
      {media!=="blank"&&<button onClick={()=>{show(false);adjusting(true)}}><span>Настроить</span><RiContrast2Line/></button>}
      {video&&<button onClick={()=>mute(!muted)}><span>Звук превью</span>{muted?<RiVolumeMuteLine/>:<RiVolumeUpLine/>}</button>}
      {media==="blank"&&<button onClick={()=>background((bg+1)%backgrounds.length)}><span>Фон</span><RiContrast2Line/></button>}
-     <button onClick={()=>edit({...blank(),text:"@"})}><span>Упомянуть</span><b>@</b></button>
+     <button onClick={()=>flushSync(()=>edit({...blank(),text:"@"}))}><span>Упомянуть</span><b>@</b></button>
      <button onClick={()=>{show(false);draw(true)}}><span>Рисовать</span><RiPencilLine/></button>
      <button aria-expanded={!collapsed} aria-label={collapsed?"Показать инструменты":"Свернуть инструменты"} onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
     </div>
-    {stickers&&<div className="st-scrim" onClick={()=>show(false)}>
-     <section role="dialog" aria-label="Стикеры" className="st-stickers" onClick={e=>e.stopPropagation()}>
-     <header>Стикеры<button aria-label="Закрыть стикеры" onClick={()=>show(false)}><RiCloseLine/></button></header>
-     <div className="st-shortcuts"><button className="col-span-2" style={{fontSize:14}} onClick={()=>{show(false);edit({...blank(),text:"📍 ",bg:true})}}>📍 Место</button>
-    <button className="col-span-2" style={{fontSize:14}} onClick={()=>{show(false);setLabels([...labels,{...blank(),text:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}),bg:true}])}}>🕓 Время</button></div>
-    <div className="st-emojis">{["❤️","🔥","✨","👏","🥹","😎","🥳","💜","🫶","😂","👀","💯","🍓","😇","🤩","🦋","⚡","🌙","🤍","🌸","🤗","😱","🚀","🎁","☀️","🍀","🐾","🌊","💫","🎉"].map(text=><button key={text} onClick={()=>{setLabels([...labels,{...blank(),size:168,text}]);show(false)}}>{text}</button>)}</div></section></div>}
+    {editingLink&&pro&&<StoryLink value={link} close={()=>openLink(false)} save={value=>{setLink(value);openLink(false)}}/>}
+    {stickers&&<StorySheet title="Стикеры" close={()=>show(false)}>
+     <div className="st-shortcuts"><button onClick={()=>{show(false);edit({...blank(),text:"📍 ",bg:true})}}><RiMapPinLine/>Место</button>
+     <button onClick={()=>{show(false);setLabels([...labels,{...blank(),text:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}),bg:true}])}}><RiTimeLine/>Время</button></div>
+    <div className="st-emojis">{["❤️","🔥","✨","👏","🥹","😎","🥳","💜","🫶","😂","👀","💯","🍓","😇","🤩","🦋","⚡","🌙","🤍","🌸","🤗","😱","🚀","🎁","☀️","🍀","🐾","🌊","💫","🎉"].map(text=><button key={text} onClick={()=>{setLabels([...labels,{...blank(),size:168,text}]);show(false)}} aria-label={text}><Reaction emoji={text}/></button>)}</div></StorySheet>}
     {pro&&options&&<div className="story-options">
      <label>Время показа<select aria-label="Время показа" value={hours} onChange={e=>duration(+e.target.value)}>{Array.from({length:43},(_,i)=>i+6).map(h=><option key={h} value={h}>{h} ч</option>)}</select></label>
-     <input type="url" maxLength={2000} placeholder="Ссылка https://…" value={link} onChange={e=>setLink(e.target.value)}/>
+     <button className="st-edit-link" onClick={()=>{tune(false);openLink(true)}}><RiLink/>{link?"Изменить ссылку":"Добавить ссылку"}</button>
      <small className="block text-sm">{wallet.hint}</small>
      <label>Реклама<input type="checkbox" disabled={!ad&&!wallet.ready} checked={ad} onChange={e=>promote(e.target.checked)}/></label>
      <button onClick={()=>tune(false)}>Готово</button>
@@ -498,6 +499,53 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
     <button className="story-arrow" aria-label="Опубликовать историю" disabled={!ready} onClick={post}><RiArrowRightLine/></button></>:null}
   </div>
  </>
+}
+function StorySheet({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null)
+ useLayoutEffect(()=>{
+  const sheet=ref.current!,viewport=window.visualViewport
+  // The keyboard can resize the visual viewport without changing the layout viewport.
+  function fit(){
+   const frame=sheet.parentElement!.getBoundingClientRect()
+   const bottom=Math.min(frame.bottom,(viewport?.height??innerHeight)+(viewport?.offsetTop??0))
+   sheet.style.bottom=Math.max(0,innerHeight-bottom)+"px"
+   sheet.style.maxHeight=Math.max(0,bottom-Math.max(frame.top,viewport?.offsetTop??0)-8)+"px"
+  }
+  fit()
+  sheet.showModal()
+  sheet.querySelector('input')?.focus({preventScroll:true})
+  viewport?.addEventListener('resize',fit)
+  viewport?.addEventListener('scroll',fit)
+  return ()=>{sheet.close();viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit)}
+ },[])
+ return <dialog ref={ref} className="st-sheet" aria-label={title} onCancel={close} onKeyDown={e=>e.stopPropagation()}
+   onClick={e=>{if(e.target===e.currentTarget)close()}}>
+  <div>
+   <header>{title}<button aria-label={title==='Ссылка'?'Закрыть форму ссылки':'Закрыть стикеры'} onClick={close}><RiCloseLine/></button></header>
+   {children}
+  </div>
+ </dialog>
+}
+function validLink(value:string){
+ try{return ['https:','http:'].includes(new URL(value).protocol)}catch{return false}
+}
+function StoryLink({value,save,close}:{value:string;save:(value:string)=>void;close:()=>void}){
+ const [draft,change]=useState(value),[invalid,report]=useState(false)
+ return <StorySheet title="Ссылка" close={close}>
+  <form noValidate onSubmit={e=>{
+    e.preventDefault()
+    if(!validLink(draft.trim())){report(true);e.currentTarget.querySelector('input')?.focus();return}
+    save(draft.trim())
+  }}>
+   <label htmlFor="story-url">Адрес страницы</label>
+   <input id="story-url" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+    maxLength={2000} placeholder="https://example.com" value={draft} aria-describedby="story-url-hint"
+    aria-invalid={invalid} onChange={e=>{change(e.target.value);report(false)}}/>
+   <p id="story-url-hint" role={invalid?"alert":undefined}>{invalid?"Проверьте адрес. Начните с https:// или http://":"Зрители смогут перейти по ссылке из истории."}</p>
+   <button type="submit" disabled={!draft.trim()}>{value?"Сохранить":"Добавить ссылку"}</button>
+   {value&&<button type="button" onClick={()=>save("")}>Удалить ссылку</button>}
+  </form>
+ </StorySheet>
 }
 function SizeSlider({name,min,max,value,change}:{name:string;min:number;max:number;value:number;change:(n:number)=>void}){
  const [active,set]=useState(false)
@@ -528,7 +576,9 @@ function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial
  const [,weight,fontFamily]=fonts[d.font]
  const el=useRef<HTMLTextAreaElement>(null)
  useLayoutEffect(()=>{
-  el.current?.focus({preventScroll:true})
+  const field=el.current!
+  field.focus({preventScroll:true})
+  field.setSelectionRange(field.value.length,field.value.length)
   const vv=window.visualViewport,box=el.current!.parentElement!
   const resize=()=>{
    const r=box.parentElement!.getBoundingClientRect()

@@ -150,9 +150,11 @@ export function AccountsSheet({ open, onClose }: { open: boolean; onClose: () =>
   );
 }
 
-/** Update 6 · D1: the account mark (a person in a circle with a small plus), outlined like the reference. */
-export function AccountPlusIcon({ className }: { className?: string }) {
+export function AccountSwitchIcon({ className }: { className?: string }) {
   return (
-    <svg aria-hidden className={className} data-testid="vibex-account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round"><circle cx="9" cy="7.2" r="3.7"/><path strokeLinejoin="round" d="M2 20a7 6.2 0 0 1 13.8-1.5M16 7h6l-2.4-2.4M22 12h-6l2.4 2.4"/></svg>
+    <svg aria-hidden className={className} data-testid="vibex-account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="9.7" r="2.7" />
+      <path d="M7.5 17a4.8 4 0 0 1 9 0M3 10a9.3 9.3 0 0 1 16.5-3.5M20 3v4h-4M21 14a9.3 9.3 0 0 1-16.5 3.5M4 21v-4h4" />
+    </svg>
   );
 }

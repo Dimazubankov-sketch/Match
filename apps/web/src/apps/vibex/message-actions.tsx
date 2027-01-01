@@ -74,7 +74,18 @@ export function MessageMenu({
   const [deleting, setDeleting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const [expanded,expand]=useState(false)
+  const strip=useRef<HTMLDivElement>(null)
   useEffect(()=>expand(false),[state?.msg.id])
+  // Keep off-screen gestures fresh until their row scrolls into view.
+  useEffect(()=>{
+    const root=strip.current
+    if(!root||!expanded||reduced||typeof IntersectionObserver==="undefined")return
+    const observer=new IntersectionObserver(entries=>{
+      for(const entry of entries)entry.target.toggleAttribute("data-paused",!entry.isIntersecting)
+    },{root})
+    root.querySelectorAll("button").forEach(button=>observer.observe(button))
+    return ()=>observer.disconnect()
+  },[expanded,reduced,state?.msg.id])
   const [pos, setPos] = useState<any>(null)
   const copy=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
@@ -154,10 +165,10 @@ export function MessageMenu({
           <button type="button" aria-label={t("common.close")} className="absolute inset-0 bg-black/30" onClick={onClose} data-testid="message-menu-backdrop" />
           {pos&&<motion.div key={m.id} ref={copy} aria-hidden className="lift-copy"
             style={{width:state.anchor.width,left:pos?.x,top:pos?.y,maxHeight:pos?.height}}
-            initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={{scale:.97,opacity:0}}
+            initial={reduced?false:{scale:.96,y:pos.dy,opacity:.8}} animate={{scale:1,y:0,opacity:1}} exit={reduced?{opacity:0}:{scale:.97,opacity:0}}
             transition={{type:"spring",stiffness:420,damping:27}}/>}
-          {!deleting&&!state.deleting&&!(m as any).service&&<motion.div className="reaction-strip" data-open={expanded} initial={{scale:.55,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
-            {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-pressed={(m as any).myReaction===emoji} onClick={()=>{
+          {!deleting&&!state.deleting&&!m.service&&<motion.div ref={strip} className="reaction-strip" data-open={expanded} initial={reduced?false:{scale:.96,opacity:0}} animate={{scale:1,opacity:1}} transition={{type:"spring",stiffness:400,damping:25}} style={{top:expanded?Math.max(10,(pos?.y||0)-286):(pos?.y||0)-62,[m.mine?"right":"left"]:10}}>
+            {(expanded?emojis:emojis.slice(0,7)).map(emoji=><button key={emoji} aria-label={emoji==="match"?"Match":emoji} aria-pressed={m.myReaction===emoji} onClick={()=>{
               onClose()
               reactTo(m,emoji)
             }}><Reaction emoji={emoji}/></button>)}
@@ -169,7 +180,7 @@ export function MessageMenu({
             aria-label={t("vibex.msg.menu")}
             className="absolute z-40 w-[240px] rounded-[20px] bg-surface p-1.5 shadow-window"
             style={{transformOrigin:m.mine?"right top":"left top", top: pos?.top ?? -9999, left: pos?.left ?? 0 }}
-            initial={{ scale: 0.54, opacity: 0 }}
+            initial={reduced?false:{ scale: 0.96, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={reduced ? { duration: 0 } : {type:"spring",stiffness:425,damping:29}}
             data-testid="message-menu"
