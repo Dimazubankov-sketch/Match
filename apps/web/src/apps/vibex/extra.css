@@ -16,33 +16,7 @@
 .match-sticker{width:1.18em;height:1.18em;border-radius:28%}
 .reaction-glyph{display:inline-grid;place-items:center;line-height:1;transform-origin:50% 68%;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
- .reaction-glyph{animation:var(--gesture) var(--tempo) ease-in-out var(--delay) 2}
- .reaction-badge .reaction-glyph{animation-delay:0s;animation-iteration-count:1;animation-duration:calc(var(--tempo)*.66)}
- .reaction-strip[data-open=true] [data-paused] .reaction-glyph{animation-play-state:paused}
- .reaction-strip button:is(:focus-visible,:active) .reaction-glyph{animation-delay:0s;animation-iteration-count:infinite}
- .reaction-glyph[data-motion=clap],.reaction-glyph[data-motion=sway]{transform-origin:50% 90%}
- .reaction-glyph[data-motion=flame]{transform-origin:50% 100%}
- @keyframes rx-beat{18%,47%{transform:scale(1.19) rotate(var(--tilt))}33%{transform:scale(.95)}68%{transform:scale(1.03)}}
- @keyframes rx-nod{16%,55%{transform:scale(1.05,.91)}34%{transform:translateY(-16%) rotate(var(--tilt))}70%{transform:translateY(-5%)}}
- @keyframes rx-laugh{12%,36%,60%{transform:translateY(-11%) rotate(var(--tilt))}24%,48%,72%{transform:scale(1.06,.92) rotate(calc(var(--tilt)*-.55))}}
- @keyframes rx-clap{15%,42%,69%{transform:rotate(var(--tilt)) translateY(-8%)}28%,55%,82%{transform:rotate(calc(-.65*var(--tilt))) scale(.91,1.05)}}
- @keyframes rx-flame{14%,53%{transform:skewX(var(--tilt)) scale(.93,1.17)}31%,70%{transform:skewX(calc(-1*var(--tilt))) scale(1.08,.91)}}
- @keyframes rx-gasp{14%{transform:scale(1.08,.88)}32%,50%{transform:translateY(-14%) scale(1.11) rotate(var(--tilt))}72%{transform:scale(1.04,.95)}}
- @keyframes rx-sigh{18%{transform:translateY(-6%) scale(1.03)}54%,72%{transform:translateY(7%) scale(1.04,.91) rotate(var(--tilt))}}
- @keyframes rx-tilt{24%,52%{transform:rotate(var(--tilt)) translateY(-6%)}72%{transform:rotate(calc(-.26*var(--tilt)))}}
- @keyframes rx-shake{14%,38%,62%{transform:translateX(7%) rotate(var(--tilt))}26%,50%,74%{transform:translateX(-7%) rotate(calc(-1*var(--tilt)))}}
- @keyframes rx-sway{18%,64%{transform:rotate(var(--tilt))}41%{transform:rotate(calc(-1*var(--tilt)))}81%{transform:rotate(calc(-.32*var(--tilt)))}}
- @keyframes rx-stamp{23%{transform:translateY(-18%) scale(1.15) rotate(var(--tilt))}38%{transform:scale(1.14,.81)}53%{transform:scale(.97,1.07)}}
- @keyframes rx-party{14%{transform:rotate(var(--tilt)) scale(.88)}33%{transform:translateY(-18%) rotate(calc(-1*var(--tilt))) scale(1.12)}58%{transform:rotate(var(--tilt))}74%{transform:rotate(calc(-.3*var(--tilt)))}}
- @keyframes rx-flip{22%,65%{transform:perspective(70px) rotateY(48deg) rotate(var(--tilt))}43%{transform:perspective(70px) rotateY(-34deg) scale(1.1)}}
- @keyframes rx-launch{18%{transform:translateY(6%) scale(.9)}36%{transform:translate(9%,-23%) rotate(var(--tilt)) scale(1.1)}66%{transform:translateY(-6%)}}
- @keyframes rx-float{27%{transform:translate(-6%,-14%) rotate(var(--tilt))}62%{transform:translate(7%,-5%) rotate(calc(-1*var(--tilt)))}}
- @keyframes rx-peek{16%,33%{transform:translateX(-14%) rotate(var(--tilt))}49%,70%{transform:translateX(14%) rotate(calc(-1*var(--tilt)))}}
- @keyframes rx-flash{17%,62%{transform:scale(.79) rotate(var(--tilt))}34%,76%{transform:scale(1.14) rotate(calc(-.45*var(--tilt)))}}
  [data-reactions]{transition:min-width .26s ease-in-out,width .26s cubic-bezier(.22,.61,.36,1)}
-}
-@media(hover:hover) and (prefers-reduced-motion:no-preference){
- .reaction-strip button:hover .reaction-glyph,.st-emojis button:hover .reaction-glyph{animation-iteration-count:infinite;animation-delay:0s}
 }
 .article-surface:has(.article-tools) .article-scroll{scroll-padding-block:32px;padding-bottom:max(90px,24dvh)}
 .article-editor-bar .article-cta{padding:6px 9px;font-size:13px}

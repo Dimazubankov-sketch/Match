@@ -27,6 +27,6 @@
 .business input:not([type=checkbox]),.pm-field{background:var(--surface-secondary);border-radius:12px;padding:10px 12px;width:100%;min-width:0;color:var(--text);font-size:16px}.business input[type=time]{width:88px;padding:6px;font-size:14px}.business input[type=checkbox]{accent-color:var(--primary);width:16px}.business-map{position:relative;overflow:hidden;border-radius:16px;height:210px;background:#e9e7f4;color:#33264a;isolation:isolate}.business-map button{width:36px;height:36px;font-size:21px}
 .pm-submit{border-radius:32px;padding:13px;background:#8145ee;color:white;font-weight:600}.pm-submit:disabled{opacity:.46}
 .premium footer .pm-join{position:relative;overflow:hidden;isolation:isolate}
-.pm-join:after{position:absolute;inset:0;content:"";pointer-events:none;background:linear-gradient(108deg,transparent 30%,#ffffff29 42%,#ffffff85 50%,#ffffff20 58%,transparent 70%);animation:pm-glint 3.4s ease-in-out infinite}
-@keyframes pm-glint{0%,55%{transform:translateX(-100%)}92%,100%{transform:translateX(100%)}}
+.pm-join:after{position:absolute;inset:0;content:"";pointer-events:none;background:linear-gradient(108deg,transparent 30%,#ffffff29 42%,#ffffff85 50%,#ffffff20 58%,transparent 70%);animation:pm-glint 5.6s ease-in-out infinite}
+@keyframes pm-glint{0%,69%{transform:translateX(-100%)}92%,100%{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.pm-join:after{animation:none;display:none}}

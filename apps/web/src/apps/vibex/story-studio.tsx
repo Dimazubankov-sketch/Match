@@ -1,3 +1,6 @@
+import {VibexAvatar} from "@/brand/brand"
+import {useVibexSelf} from "./vibex-session"
+
 import {Reaction} from "./reactions"
 import {Trash} from "./jelly"
 import {RiDownloadLine,RiGridLine,RiLink,RiMapPinLine,RiTimeLine} from "@remixicon/react"
@@ -8,9 +11,9 @@ import {PremiumOffer} from './icon-choice'
 import {useAdWallet} from "./creator-studio"
 import {Mentions} from "./mentions"
 import {useEffect,useRef,useState,useLayoutEffect,type PointerEvent} from "react"
-import {createPortal,flushSync} from "react-dom"
+import {createPortal} from "react-dom"
 import {RiCameraSwitchLine,RiFlashlightLine,RiImageLine,RiCloseLine,RiPencilLine,RiArrowGoBackLine,RiEraserLine,RiArrowRightLine,RiAlignCenter,RiEmotionHappyLine,RiVolumeMuteLine,RiVolumeUpLine,RiContrast2Line,RiArrowUpSLine,RiCheckLine,RiSettings3Line} from "@remixicon/react"
-import {useVibexMe,uploadLimit,checkVibexFile,publishStory} from "./data"
+import {useChats,useVibexMe,uploadLimit,checkVibexFile,publishStory} from "./data"
 import "./story-studio.css"
 
 const W=1080,H=1920
@@ -248,6 +251,8 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  const wallet=useAdWallet(!!pro&&(options||ad))
  const [caption,describe]=useState(""),[strokes,ink]=useState<Stroke[]>([])
  const [drawing,draw]=useState(false),[color,paint]=useState("#ffffff"),[size,resize]=useState(14),[brush,pen]=useState(0)
+ const [mentioning,setMentioning]=useState(false)
+ const [mentions,setMentions]=useState<string[]>([])
  const [stickers,show]=useState(false),[collapsed,collapse]=useState(false),[bg,background]=useState(0)
  const [error,err]=useState(""),[busy,progress]=useState<number|null>(null)
  const publishing=useRef(false)
@@ -309,6 +314,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
  }
  function start(e:PointerEvent<HTMLCanvasElement>){
   if(busy!==null||draft||adjust||options||fingers.current.size>=2)return
+  if(mentioning){setMentioning(false);return}
   if(stickers){show(false);return}
   const p=point(e)
   if(drawing&&fingers.current.size)return
@@ -427,7 +433,7 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
   try{
    const file=video&&media!=="blank"?media:await composePhoto(!animated)
    const overlay=animated&&(labels.length||strokes.length)?await encode(canvas.current!,true):null
-   await publishStory(file,overlay,caption,progress,labels.map(l=>l.text).join(" "),{...(pro?{hours,ad,link:href}:{}),base:video?base:undefined,clipMs:Math.max(5000,...pieces.map(l=>l.seconds*1000))},
+   await publishStory(file,overlay,caption,progress,[...mentions.map(h=>"@"+h),...labels.map(l=>l.text)].join(" "),{...(pro?{hours,ad,link:href}:{}),base:video?base:undefined,clipMs:Math.max(5000,...pieces.map(l=>l.seconds*1000))},
     animated?pieces.map(({id,url,video,seconds,...layer})=>layer):[])
    close()
   }catch{publishing.current=false;err("Не получилось опубликовать. Проверьте соединение и повторите.");progress(null)}
@@ -454,18 +460,19 @@ function Editor({media,back,close}:{media:File|"blank";back:()=>void;close:()=>v
     <button className="st-close" aria-label="Назад" onClick={back}><RiCloseLine/></button>
     {!animated&&<button className="st-close" style={{top:60}} onClick={download} aria-label="Сохранить фото"><RiDownloadLine/></button>}
     <div className="st-tools" data-mini={collapsed}>
-     <button onClick={()=>edit(blank())}><span>Текст</span><b>Aa</b></button>
+     <button aria-label="Текст" onClick={()=>edit(blank())}><span>Текст</span><b>Aa</b></button>
      <button onClick={()=>show(!stickers)}><span>Стикеры</span><RiEmotionHappyLine/></button>
      <button onClick={()=>{show(false);files.current?.click()}}><span>Фото или видео</span><RiImageLine/></button>
      <button onClick={()=>{show(false);pro?openLink(true):upsell(true)}}><span>{link?"Изменить ссылку":"Ссылка"}</span><RiLink/></button>
      {media!=="blank"&&<button onClick={()=>{show(false);adjusting(true)}}><span>Настроить</span><RiContrast2Line/></button>}
      {video&&<button onClick={()=>mute(!muted)}><span>Звук превью</span>{muted?<RiVolumeMuteLine/>:<RiVolumeUpLine/>}</button>}
      {media==="blank"&&<button onClick={()=>background((bg+1)%backgrounds.length)}><span>Фон</span><RiContrast2Line/></button>}
-     <button onClick={()=>flushSync(()=>edit({...blank(),text:"@"}))}><span>Упомянуть</span><b>@</b></button>
+     <button aria-label="Упомянуть" onClick={()=>setMentioning(true)}><span>Упомянуть</span><b>@</b>{mentions.length>0&&<small>{mentions.length}</small>}</button>
      <button onClick={()=>{show(false);draw(true)}}><span>Рисовать</span><RiPencilLine/></button>
      <button aria-expanded={!collapsed} aria-label={collapsed?"Показать инструменты":"Свернуть инструменты"} onClick={()=>collapse(!collapsed)}><RiArrowUpSLine/></button>
     </div>
     {editingLink&&pro&&<StoryLink value={link} close={()=>openLink(false)} save={value=>{setLink(value);openLink(false)}}/>}
+    {mentioning&&<StoryMentions initial={mentions} close={()=>setMentioning(false)} save={setMentions}/>}
     {stickers&&<StorySheet title="Стикеры" close={()=>show(false)}>
      <div className="st-shortcuts"><button onClick={()=>{show(false);edit({...blank(),text:"📍 ",bg:true})}}><RiMapPinLine/>Место</button>
      <button onClick={()=>{show(false);setLabels([...labels,{...blank(),text:new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}),bg:true}])}}><RiTimeLine/>Время</button></div>
@@ -510,10 +517,11 @@ function StorySheet({title,close,children}:{title:string;close:()=>void;children
    const bottom=Math.min(frame.bottom,(viewport?.height??innerHeight)+(viewport?.offsetTop??0))
    sheet.style.bottom=Math.max(0,innerHeight-bottom)+"px"
    sheet.style.maxHeight=Math.max(0,bottom-Math.max(frame.top,viewport?.offsetTop??0)-8)+"px"
+   sheet.style.setProperty("--sheet-space",sheet.style.maxHeight)
   }
   fit()
   sheet.showModal()
-  sheet.querySelector('input')?.focus({preventScroll:true})
+  sheet.querySelector('input:not([type=search])')?.focus({preventScroll:true})
   viewport?.addEventListener('resize',fit)
   viewport?.addEventListener('scroll',fit)
   return ()=>{sheet.close();viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit)}
@@ -521,10 +529,37 @@ function StorySheet({title,close,children}:{title:string;close:()=>void;children
  return <dialog ref={ref} className="st-sheet" aria-label={title} onCancel={close} onKeyDown={e=>e.stopPropagation()}
    onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <div>
-   <header>{title}<button aria-label={title==='Ссылка'?'Закрыть форму ссылки':'Закрыть стикеры'} onClick={close}><RiCloseLine/></button></header>
+   <header>{title}<button aria-label={title==='Ссылка'?'Закрыть форму ссылки':title==='Стикеры'?'Закрыть стикеры':'Закрыть упоминания'} onClick={close}><RiCloseLine/></button></header>
    {children}
   </div>
  </dialog>
+}
+function StoryMentions({initial,close,save}:{initial:string[];close:()=>void;save:(handles:string[])=>void}){
+ const chats=useChats()
+ const self=useVibexSelf()
+ const [query,search]=useState("")
+ const [selected,select]=useState(initial)
+ const term=query.trim().replace(/^@/,"").toLowerCase()
+ const people=(chats.data??[]).flatMap(c=>c.peer&&!c.peer.bot&&c.peer.id!==self?.id&&c.peer.handle&&!c.blocked&&c.lastMessage?[c.peer]:[])
+ const matches=people.filter(p=>(p.name+" "+p.handle).toLowerCase().includes(term))
+ return <StorySheet title="Упоминания" close={close}>
+  <div className="st-mentions">
+   <input type="search" aria-label="Поиск собеседников" placeholder="Поиск" value={query} onChange={e=>search(e.target.value)}/>
+   <p>После публикации отмеченные люди получат уведомление. Имена на истории не появятся.</p>
+   <div className="st-people">
+    {matches.map(p=>{
+     const checked=selected.includes(p.handle)
+     return <button key={p.id} role="checkbox" aria-checked={checked} onClick={()=>select(prev=>checked?prev.filter(h=>h!==p.handle):[...prev,p.handle])}>
+      <VibexAvatar userId={p.id} name={p.name} version={p.avatarVersion} size={42}/>
+      <span className="min-w-0 flex-1 truncate text-left">{p.name}<small className="block truncate text-white/65">@{p.handle}</small></span>
+      <i>{checked&&<RiCheckLine/>}</i>
+     </button>
+    })}
+    {!matches.length&&<p>{chats.isLoading?"Загрузка…":chats.isError?"Не удалось загрузить чаты":term?"Никого не нашли":"Здесь появятся собеседники из личных чатов"}</p>}
+   </div>
+   <button type="submit" onClick={()=>{save(selected);close()}}>Готово{selected.length>0?" · "+selected.length:""}</button>
+  </div>
+ </StorySheet>
 }
 function validLink(value:string){
  try{return ['https:','http:'].includes(new URL(value).protocol)}catch{return false}
@@ -579,15 +614,17 @@ function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial
   const field=el.current!
   field.focus({preventScroll:true})
   field.setSelectionRange(field.value.length,field.value.length)
-  const vv=window.visualViewport,box=el.current!.parentElement!
-  const resize=()=>{
-   const r=box.parentElement!.getBoundingClientRect()
-   box.style.bottom=Math.max(0,r.bottom-((vv?.height??innerHeight)+(vv?.offsetTop??0)))+"px"
-   box.style.top=Math.max(0,(vv?.offsetTop??0)-r.top)+"px"
+  const vv=window.visualViewport,box=field.parentElement!
+  // Safari pans the visual viewport to follow the caret. Feeding offsetTop
+  // back into the focused field's position makes it pan again.
+  function fit(){
+   const frame=box.parentElement!.getBoundingClientRect()
+   box.style.bottom=Math.max(0,frame.bottom-(vv?.height??innerHeight))+"px"
   }
-  resize()
-  vv?.addEventListener("resize",resize);vv?.addEventListener("scroll",resize)
-  return ()=>{vv?.removeEventListener("resize",resize);vv?.removeEventListener("scroll",resize)}
+  fit()
+  vv?.addEventListener("resize",fit)
+  window.addEventListener("resize",fit)
+  return ()=>{vv?.removeEventListener("resize",fit);window.removeEventListener("resize",fit)}
  },[])
  return <div className="st-write" onPointerDown={e=>{if((e.target as Element).closest("button"))e.preventDefault()}}>
   <div className="st-top">
@@ -597,7 +634,7 @@ function TextPanel({value:d,update,finish,cancel}:{value:Label;update:(f:Partial
   </div>
   <SizeSlider name="Размер шрифта" min={22} max={maxSize.current} value={d.size} change={size=>update({size})}/>
   <Mentions field="label" value={d.text} change={text=>update({text})} bottom={145}/><textarea data-mention="label" ref={el} aria-label="Текст истории" maxLength={260} rows={Math.min(4,d.text.split("\n").length+Math.floor(d.text.length*d.size/1750))} value={d.text} onChange={e=>update({text:e.target.value})}
-   style={{fontFamily,fontSize:d.size/10.8+"cqw",fontStyle:weight.includes("italic")?"italic":"normal",fontWeight:weight.includes("bold")?700:weight==="italic"?400:weight,textAlign:d.align as any,color:d.color,background:d.bg?(d.color==="#18181b"?"white":"#15151bca"):"transparent"}}/>
+   style={{fontFamily,transform:"rotate("+d.angle+"deg)",fontSize:d.size/10.8+"cqw",fontStyle:weight.includes("italic")?"italic":"normal",fontWeight:weight.includes("bold")?700:weight==="italic"?400:weight,textAlign:d.align as any,color:d.color,background:d.bg?(d.color==="#18181b"?"white":"#15151bca"):"transparent"}}/>
   <div className="st-text-settings">
    {tab==="Шрифт"?<div className="st-fonts">{fonts.map(([name,w,f],i)=><button key={name} style={{fontFamily:f,fontStyle:w.includes("italic")?"italic":"normal"}} aria-pressed={d.font===i} onClick={()=>update({font:i})}>{name}</button>)}</div>:
     tab==="Цвет"?<Colors color={d.color} set={color=>update({color})}/>:<input aria-label="Угол" type="range" min={-180} max={180} value={d.angle} onChange={e=>update({angle:+e.target.value})}/>}

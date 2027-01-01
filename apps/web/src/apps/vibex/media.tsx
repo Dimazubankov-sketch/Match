@@ -156,6 +156,7 @@ const TALL_MAX_H = 520;
 // Constrain both dimensions together so the controls stay on the picture, even in short windows.
 export function videoFrame(ratio = 1): CSSProperties {
   const aspectRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  if (aspectRatio < 1) return { aspectRatio, width: `min(100%, ${aspectRatio * 55}svh, ${aspectRatio * 480}px)` };
   return { aspectRatio, width: `min(100%, ${aspectRatio * 78}svh, ${aspectRatio * 720}px)`, maxWidth: "100%" };
 }
 function frameStyle(shape: MediaShape, carousel = false): CSSProperties {

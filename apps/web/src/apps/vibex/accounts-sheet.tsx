@@ -1,3 +1,4 @@
+import {RiUser3Line} from "@remixicon/react"
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RiCheckLine, RiCloseLine, RiPencilLine } from "@remixicon/react";
@@ -152,9 +153,11 @@ export function AccountsSheet({ open, onClose }: { open: boolean; onClose: () =>
 
 export function AccountSwitchIcon({ className }: { className?: string }) {
   return (
-    <svg aria-hidden className={className} data-testid="vibex-account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="9.7" r="2.7" />
-      <path d="M7.5 17a4.8 4 0 0 1 9 0M3 10a9.3 9.3 0 0 1 16.5-3.5M20 3v4h-4M21 14a9.3 9.3 0 0 1-16.5 3.5M4 21v-4h4" />
-    </svg>
+    <span aria-hidden className={className} data-testid="vibex-account-icon" style={{position:"relative",display:"block"}}>
+      <RiUser3Line className="size-full -translate-x-0.5" />
+      <svg className="absolute -right-0.5 top-0 size-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M5 1v8M1 5h8" />
+      </svg>
+    </span>
   );
 }

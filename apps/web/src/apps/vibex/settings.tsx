@@ -42,22 +42,41 @@ export function VibexSettingsScreen() {
   const archive=page==="archive"
   useEffect(()=>{
     if(!page&&!interests)return
-    let start:Touch|undefined
+    let start:{x:number;y:number;id:number}|undefined
+    const reset=()=>{start=undefined}
     const down=(e:TouchEvent)=>{
-      start=e.touches.length===1&&!(e.target as Element).closest("input,textarea,select,[contenteditable=true],[role=slider]")?e.touches[0]:undefined
+      reset()
+      if(e.touches.length!==1||(e.target as Element).closest("input,textarea,select,[contenteditable=true],[role=slider],.overflow-x-auto"))return
+      const t=e.touches[0]
+      start={x:t.clientX,y:t.clientY,id:t.identifier}
+    }
+    const move=(e:TouchEvent)=>{
+      if(!start||e.touches.length!==1)return reset()
+      const dx=e.touches[0].clientX-start.x,dy=Math.abs(e.touches[0].clientY-start.y)
+      if(Math.max(Math.abs(dx),dy)<9)return
+      if(dx<dy*1.3||dx<0)return reset()
+      if(e.cancelable)e.preventDefault()
     }
     const end=(e:TouchEvent)=>{
-      if(!start||e.touches.length)return
-      const point=e.changedTouches[0], dx=point.clientX-start.clientX
-      if(dx>65&&dx>1.6*Math.abs(point.clientY-start.clientY)){
-        if(interests)choose(false)
-        else select("")
-      }
-      start=undefined
+      const origin=start
+      reset()
+      if(!origin||e.touches.length)return
+      const point=e.changedTouches[0],dx=point.clientX-origin.x
+      if(point.identifier!==origin.id||dx<48||dx<1.4*Math.abs(point.clientY-origin.y))return
+      if(e.cancelable)e.preventDefault()
+      if(interests)choose(false)
+      else select("")
     }
-    window.addEventListener("touchstart",down,true)
-    window.addEventListener("touchend",end,true)
-    return ()=>{window.removeEventListener("touchstart",down,true);window.removeEventListener("touchend",end,true)}
+    window.addEventListener("touchstart",down,{capture:true,passive:true})
+    window.addEventListener("touchmove",move,{capture:true,passive:false})
+    window.addEventListener("touchend",end,{capture:true,passive:false})
+    window.addEventListener("touchcancel",reset,true)
+    return ()=>{
+      window.removeEventListener("touchstart",down,true)
+      window.removeEventListener("touchmove",move,true)
+      window.removeEventListener("touchend",end,true)
+      window.removeEventListener("touchcancel",reset,true)
+    }
   },[page,interests,choose,select])
   const account=me.data as any
   const devices=useDevices();
